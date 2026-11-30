@@ -8,8 +8,4 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
-<ItemGroup>
-  <None Update="data\**\*.csv" CopyToOutputDirectory="PreserveNewest" />
-</ItemGroup>
 </Project>
-
