@@ -1,0 +1,84 @@
+using System;
+
+namespace SCADAHMI_Project;
+
+/// <summary>
+/// Device representing any form of lights.
+/// Data file value: light level in percent (0 = off, 100 = full brightness).
+/// </summary>
+public class Lights : DataFileDevice
+{
+    /// <param name="dataFilePath">The data file to read. Defaults to the bundled lights.csv.</param>
+    public Lights(string? dataFilePath = null)
+        : base(dataFilePath ?? DataFilePaths.Lights) { }
+
+    public override string Name { get; set; } = nameof(Lights);
+
+    /// <summary>
+    /// The current light level in percent, from the data file.
+    /// It is kept between MinimumBrightness and MaximumBrightness.
+    /// </summary>
+    public double Brightness { get; private set; } = 100;
+    
+    /// <summary>
+    /// Whether the lights have been dimmed or not.
+    /// </summary>
+    public bool IsDimmed { get; set; } = false;
+
+    /// <summary>
+    /// The minimum brightness a light can be (0%)
+    /// </summary>
+    private static readonly ushort MIN_BRIGHTNESS = 0;
+
+    /// <summary>
+    /// The maximum brightness a light can be (100%)
+    /// </summary>
+    private static readonly ushort MAX_BRIGHTNESS = 100;
+
+    /// <summary>
+    /// The minimum brightness of the light.
+    /// </summary>
+    public ushort MinimumBrightness
+    {
+        get;
+        set { 
+            field = Math.Clamp(value, MIN_BRIGHTNESS, MAX_BRIGHTNESS); 
+            if(MaximumBrightness < field) {
+                MaximumBrightness = field;
+            }
+        }
+    } = 10;
+
+    /// <summary>
+    /// The maximum brightness of the light
+    /// </summary>
+    public ushort MaximumBrightness { 
+        get; set
+        {
+            field = Math.Clamp(value, MIN_BRIGHTNESS, MAX_BRIGHTNESS);
+            if(MinimumBrightness > field) {
+                MinimumBrightness = field;
+            }
+        } 
+    } = 100;
+
+    /// <summary>
+    /// The red value of the light in RGB.
+    /// </summary>
+    public byte Red { get; set; } = 255;
+
+    /// <summary>
+    /// The green value of the light in RGB.
+    /// </summary>
+    public byte Green { get; set; } = 255;
+    
+    /// <summary>
+    /// The blue value of the light in RGB.
+    /// </summary>
+    public byte Blue { get; set; } = 255;
+
+    protected override void OnSample(DeviceReading reading)
+    {
+        Brightness = Math.Clamp(reading.Value, MinimumBrightness, MaximumBrightness);
+    }
+}

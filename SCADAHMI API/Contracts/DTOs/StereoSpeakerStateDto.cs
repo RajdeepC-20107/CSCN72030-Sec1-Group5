@@ -1,0 +1,25 @@
+using SCADAHMI_Project;
+
+namespace SCADAHMI_API.Contracts.DTOs;
+
+/// <summary>
+/// Data transfer object for StereoSpeaker objects.
+/// </summary>
+public record StereoSpeakerStateDto(
+    Guid Guid,
+    string Name,
+    string Position,
+    double Volume,
+    double MaxVolume,
+    double Balance,
+    double[] EqualizationBands,
+    string Status,
+    DeviceReadingDto? LastReading
+) : DeviceStateDto(Guid, Name)
+{
+    public StereoSpeakerStateDto(StereoSpeaker device) :
+        this(device.Guid, device.Name, device.Position.ToString(),
+        device.Volume, device.MaxVolume, device.Balance,
+        [.. device.EqualizationBands],
+        device.Status.ToString(), DeviceReadingDto.From(device.LastReading)) {}
+}
