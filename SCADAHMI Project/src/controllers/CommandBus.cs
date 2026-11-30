@@ -58,7 +58,11 @@ public static class CommandBus
             CommandExecuted?.Invoke(
                 null,
                 new CommandExecutedEventArgs(
-                    poppedCommand.Item1, poppedCommand.Item2, registry, registry.Version
+                    poppedCommand.Item1, 
+                    poppedCommand.Item2, 
+                    registry, 
+                    registry.Version,
+                    versionChange
                 )
             );
         }
