@@ -34,6 +34,20 @@ public sealed class EventLogQueue
     public bool TryWrite(EventLogEntry entry) => channel.Writer.TryWrite(entry);
 
     /// <summary>
+    /// Removes the next queued entry without blocking. Intended for tests and
+    /// diagnostics; the background worker uses <see cref="ReadAllAsync"/>.
+    /// </summary>
+    /// <param name="entry">The next entry, or null when the queue is empty.</param>
+    /// <returns>True if an entry was read.</returns>
+    public bool TryRead(out EventLogEntry? entry) => channel.Reader.TryRead(out entry);
+
+    /// <summary>
+    /// Marks the queue as closed. Later writes are rejected and readers finish
+    /// once the remaining entries are drained.
+    /// </summary>
+    public void Complete() => channel.Writer.TryComplete();
+
+    /// <summary>
     /// Streams queued entries until the worker is cancelled.
     /// </summary>
     /// <param name="cancellationToken"></param>

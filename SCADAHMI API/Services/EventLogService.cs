@@ -18,7 +18,9 @@ public sealed class EventLogService(EventLogQueue queue, ILogger<EventLogService
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        // Command arguments store tuples, whose contents are public fields.
+        IncludeFields = true
     };
 
     /// <summary>

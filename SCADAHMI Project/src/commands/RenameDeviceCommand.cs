@@ -10,16 +10,14 @@ public sealed class RenameDeviceCommand
 {
     public bool Execute(DeviceRegistry deviceRegistry, RenameDeviceCommandArgs args)
     {
-        var devices = deviceRegistry.GetDevices()
-            .ToDictionary(d => d.Guid);
-        
         bool changed = false;
 
-        foreach(var (device, newName) in args.DeviceNames)
+        foreach (var (guid, newName) in args.DeviceNames)
         {
-            if (devices.TryGetValue(device.Guid, out var subscribed)
-                && subscribed.Name != newName) {
-                subscribed.Name = newName;
+            Device? device = deviceRegistry.GetDevice(guid);
+            if (device is not null && device.Name != newName)
+            {
+                device.Name = newName;
                 changed = true;
             }
         }
