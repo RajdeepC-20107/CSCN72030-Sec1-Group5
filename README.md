@@ -566,4 +566,4 @@ async function postJson(url, body, label) {
 
 Two things that are easy to get wrong: devices are addressed by `device.guid` (there is no `device.id`), and the Remove button must forward that device's own `$type`. Hardcoding `"helloDevice"` there works right up until the first time you try to remove a Lights device.
 
-Finally, after any change to `app.js`, bump the cache-busting query in `index.html` (`app.js?v=5` as of writing this), otherwise the browser will happily keep serving the old script and you will spend a while wondering why nothing changed.
+Finally, after any change to `app.js`, bump the cache-busting query in `index.html` (`app.js?v=7` as of writing this), otherwise the browser will happily keep serving the old script and you will spend a while wondering why nothing changed.
