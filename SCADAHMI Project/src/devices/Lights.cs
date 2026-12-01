@@ -21,6 +21,18 @@ public class Lights : DataFileDevice
     public double Brightness { get; private set; } = 100;
     
     /// <summary>
+    /// The level the lights have been asked to be at, in percent. The data
+    /// file overwrites <see cref="Brightness"/> on every poll, so the level
+    /// set by the operator or by the automatic rules is kept here.
+    /// It is held between MinimumBrightness and MaximumBrightness.
+    /// </summary>
+    public double TargetBrightness
+    {
+        get;
+        set => field = Math.Clamp(value, MinimumBrightness, MaximumBrightness);
+    } = 100;
+
+    /// <summary>
     /// Whether the lights have been dimmed or not.
     /// </summary>
     public bool IsDimmed { get; set; } = false;

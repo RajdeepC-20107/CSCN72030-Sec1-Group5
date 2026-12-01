@@ -30,6 +30,10 @@ public class CommandsController(CommandDispatcher dispatcher) : ControllerBase
     public IActionResult SetLightsRGB(SetLightsRGBRequest request)
         => StandardDispatch(request);
 
+    [HttpPost("set-lights-brightness")]
+    public IActionResult SetLightsBrightness(SetLightsBrightnessRequest request)
+        => StandardDispatch(request);
+
     [HttpPost("set-max-volume")]
     public IActionResult SetSpeakerMaxVolume(SetSpeakerMaxVolumeRequest request)
         => StandardDispatch(request);
