@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using SCADAHMI_Project;
+using SCADAHMI_API.Contracts.Requests;
 using SCADAHMI_API.Contracts.Responses;
 using SCADAHMI_API.Contracts.Requests.CreateDevice;
 using SCADAHMI_API.Services;
@@ -12,10 +13,12 @@ namespace SCADAHMI_API.Controllers;
 /// and current device state.
 /// </summary>
 /// <param name="registry"></param>
+/// <param name="eventLog"></param>
 [Route("api/[controller]")]
 [ApiController]
 public class DevicesController(
-    DeviceRegistry registry
+    DeviceRegistry registry,
+    EventLogService eventLog
 ) : ControllerBase
 {
     /// <summary>
@@ -64,19 +67,20 @@ public class DevicesController(
 
         if (device is null)
         {
-            return BadRequest(new ApiResponse(
+            return Respond(request, new ApiResponse(
                 requestId,
                 false,
-                Error: "Unsupported or invalid device payload."));
+                Error: "Unsupported or invalid device payload."),
+                StatusCodes.Status400BadRequest);
         }
 
         // Subscribing already bumped the registry version, which raises
-        // Changed and pushes a fresh snapshot to all SignalR clients.
-        return Ok(new ApiResponse(
+        // DeviceRegistry.Changed and pushes a fresh snapshot to all SignalR clients.
+        return Respond(request, new ApiResponse(
             requestId,
             true,
-            DeviceStateDtoFactory.Create(device))
-        );
+            DeviceStateDtoFactory.Create(device)),
+            StatusCodes.Status200OK);
     }
 
     /// <summary>
@@ -97,8 +101,9 @@ public class DevicesController(
 
         if (request.Payload is null)
         {
-            return BadRequest(new ApiResponse(
-                requestId, false, Error: "A removal payload is required."));
+            return Respond(request, new ApiResponse(
+                requestId, false, Error: "A removal payload is required."),
+                StatusCodes.Status400BadRequest);
         }
 
         // The payload's $type discriminator decides which domain manager runs.
@@ -115,28 +120,28 @@ public class DevicesController(
 
         if (removed is null)
         {
-            return BadRequest(new ApiResponse(
+            return Respond(request, new ApiResponse(
                 requestId, 
                 false, 
-                Error: "Unsupported device payload type."
-            ));
+                Error: "Unsupported device payload type."),
+                StatusCodes.Status400BadRequest);
         }
 
         if (removed is false)
         {
-            return NotFound(new ApiResponse(
+            return Respond(request, new ApiResponse(
                 requestId,
                 false,
-                Error: $"No device of specified type with GUID '{request.Payload.Guid}' is registered."
-            ));
+                Error: $"No device of specified type with GUID '{request.Payload.Guid}' is registered."),
+                StatusCodes.Status404NotFound);
         }
 
         // Unsubscribing already bumped the registry version, which raises
-        // Changed and pushes a fresh snapshot to all SignalR clients.
-        return Ok(new ApiResponse(
+        // DeviceRegistry.Changed and pushes a fresh snapshot to all SignalR clients.
+        return Respond(request, new ApiResponse(
             requestId,
-            true
-        ));
+            true),
+            StatusCodes.Status200OK);
     }
 
     /// <summary>
@@ -172,5 +177,17 @@ public class DevicesController(
         return Enum.TryParse(text.Trim(), ignoreCase: true, out position)
             && Enum.IsDefined(position)
             && !char.IsAsciiDigit(text.Trim()[0]);
+    }
+    
+    /// Logs the request/response pair, then returns the response with the given status.
+    /// </summary>
+    /// <param name="request"></param>
+    /// <param name="response"></param>
+    /// <param name="statusCode"></param>
+    /// <returns></returns>
+    private IActionResult Respond(ApiRequest request, ApiResponse response, int statusCode)
+    {
+        eventLog.EnqueueRequest(request, response, statusCode, registry.Version);
+        return StatusCode(statusCode, response);
     }
 }

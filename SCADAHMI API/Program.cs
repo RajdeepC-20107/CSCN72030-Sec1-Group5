@@ -56,12 +56,25 @@ if (builder.Environment.IsDevelopment())
 }
 
 // Shared domain state and application services
-builder.Services.AddSingleton<DeviceRegistry>(DeviceRegistry.Instance);
+builder.Services.AddSingleton<DeviceRegistry>();
 builder.Services.AddSingleton<CommandDispatcher>();
 builder.Services.AddSingleton(sp => new LightingAutomation(sp.GetRequiredService<DeviceRegistry>()));
 builder.Services.AddSingleton<DeviceStateNotifier>();
 
+// Event logging
+builder.Services.AddSingleton<EventLogQueue>();
+builder.Services.AddSingleton<EventLogService>();
+builder.Services.AddSingleton<CommandLogSubscription>();
+builder.Services.AddHostedService<EventLogWorker>();
+
 var app = builder.Build();
+
+// Create the SQLite file and apply any pending migrations before serving requests.
+using (IServiceScope scope = app.Services.CreateScope())
+{
+    AppDbContext db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    db.Database.Migrate();
+}
 
 // Swagger UI
 if (app.Environment.IsDevelopment())
@@ -104,6 +117,16 @@ devicePoller.Polled += (_, _) => lightingAutomation.Observe();
 devicePoller.Start(TimeSpan.FromSeconds(pollSeconds));
 app.Lifetime.ApplicationStopping.Register(devicePoller.Stop);
 
+// Every command is logged, including ones that changed nothing. Resolving the
+// singleton subscribes it to CommandBus.CommandExecuted; it unsubscribes when
+// the host is disposed, so test hosts and restarts do not stack handlers.
+app.Services.GetRequiredService<CommandLogSubscription>();
+
 app.MapControllers();
 
 app.Run();
+
+/// <summary>
+/// Exposed so integration tests can use WebApplicationFactory&lt;Program&gt;.
+/// </summary>
+public partial class Program { }

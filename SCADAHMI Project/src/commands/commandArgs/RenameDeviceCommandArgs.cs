@@ -4,5 +4,5 @@ namespace SCADAHMI_Project;
 /// Command arguments for renaming a device.
 /// </summary>
 public record RenameDeviceCommandArgs(
-    Dictionary<Device, string> DeviceNames
+    Dictionary<Guid, string> DeviceNames
 ) : CommandArgs;

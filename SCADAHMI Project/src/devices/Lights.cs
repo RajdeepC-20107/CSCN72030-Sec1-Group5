@@ -8,6 +8,7 @@ namespace SCADAHMI_Project;
 /// </summary>
 public class Lights : DataFileDevice
 {
+    /// <summary>Parameterized constructor for a Lights object</summary>
     /// <param name="dataFilePath">The data file to read. Defaults to the bundled lights.csv.</param>
     public Lights(string? dataFilePath = null)
         : base(dataFilePath ?? DataFilePaths.Lights) { }

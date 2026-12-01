@@ -3,6 +3,7 @@ using SCADAHMI_API.Services;
 using SCADAHMI_API.Contracts.Responses;
 using SCADAHMI_API.Contracts.Requests;
 using SCADAHMI_API.Contracts.Requests.Command;
+using SCADAHMI_Project;
 
 namespace SCADAHMI_API.Controllers;
 
@@ -10,9 +11,15 @@ namespace SCADAHMI_API.Controllers;
 /// The API controller for posting/publishing existing commands.
 /// </summary>
 /// <param name="dispatcher"></param>
+/// <param name="registry"></param>
+/// <param name="eventLog"></param>
 [Route("api/[controller]")]
 [ApiController]
-public class CommandsController(CommandDispatcher dispatcher) : ControllerBase
+public class CommandsController(
+    CommandDispatcher dispatcher,
+    DeviceRegistry registry,
+    EventLogService eventLog
+) : ControllerBase
 {
     [HttpPost("rename-device")]
     public IActionResult RenameDevice(RenameDeviceRequest request)
@@ -62,7 +69,12 @@ public class CommandsController(CommandDispatcher dispatcher) : ControllerBase
     private IActionResult StandardDispatch(ApiRequest request)
     {
         ApiResponse response = dispatcher.Dispatch(request);
+        int statusCode = response.Success
+            ? StatusCodes.Status200OK
+            : StatusCodes.Status400BadRequest;
+
+        eventLog.EnqueueRequest(request, response, statusCode, registry.Version);
+
         return response.Success ? Ok(response) : BadRequest(response);
     }
 }
-

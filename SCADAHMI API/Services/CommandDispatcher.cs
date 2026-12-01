@@ -11,8 +11,6 @@ namespace SCADAHMI_API.Services;
 /// </summary>
 public sealed class CommandDispatcher(DeviceRegistry registry)
 {
-    // TODO: Add ability to dispatch rename commands
-
     /// <summary>
     /// The method used to dispatch existing commands.
     /// </summary>
@@ -48,6 +46,11 @@ public sealed class CommandDispatcher(DeviceRegistry registry)
             )
     };
 
+    /// <summary>
+    /// Dispatch the RenameDeviceCommand.
+    /// </summary>
+    /// <param name="request"></param>
+    /// <returns>An API response concerning the success or failure of the command dispatch.</returns>
     private ApiResponse RenameDevice(RenameDeviceRequest request)
     {
         string requestId = Normalize(request.RequestId);
@@ -59,12 +62,9 @@ public sealed class CommandDispatcher(DeviceRegistry registry)
 
         try
         {
-            Dictionary<Device, string> devices = (
-                from d in registry.GetDevices()
-                where request.Payload.DeviceNames.TryGetValue(d.Guid, out string? value)
-                select (d, request.Payload.DeviceNames[d.Guid])
-            ).ToDictionary();
-
+            Dictionary<Guid, string> devices = request.Payload.DeviceNames
+                .Where(entry => registry.GetDevice(entry.Key) is not null)
+                .ToDictionary();
 
             IDeviceManager<Device, CreateDeviceArgs>.RenameDevice(
                 new RenameDeviceCommandArgs(devices),
