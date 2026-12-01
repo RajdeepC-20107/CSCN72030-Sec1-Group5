@@ -38,6 +38,18 @@ public class CommandsController(CommandDispatcher dispatcher) : ControllerBase
     public IActionResult SetSpeakerVolume(SetSpeakerVolumeRequest request)
         => StandardDispatch(request);
 
+    [HttpPost("set-projector-power")]
+    public IActionResult SetProjectorPower(SetProjectorPowerRequest request)
+        => StandardDispatch(request);
+
+    [HttpPost("set-projector-brightness")]
+    public IActionResult SetProjectorBrightness(SetProjectorBrightnessRequest request)
+        => StandardDispatch(request);
+
+    [HttpPost("set-ac-target")]
+    public IActionResult SetAirConditionerTarget(SetAirConditionerTargetRequest request)
+        => StandardDispatch(request);
+
     /// <summary>
     /// This method exists since every HttpPost was the same.
     /// </summary>

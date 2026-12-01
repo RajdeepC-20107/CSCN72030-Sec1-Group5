@@ -39,4 +39,41 @@ public class ProjectorManager : IDeviceManager<Projector, CreateProjectorArgs>
 
         return registry.Unsubscribe(device);
     }
+
+    /// <summary>
+    /// Publishes the turning on or off of projectors to the command bus.
+    /// </summary>
+    /// <param name="projectorPower">Each projector with the power state to give it.</param>
+    /// <param name="registry"></param>
+    public static void SetPower(
+        List<(Projector, bool)> projectorPower,
+        DeviceRegistry? registry = null
+    )
+    {
+        registry ??= DeviceRegistry.Instance;
+        CommandBus.Publish(
+            new SetProjectorPowerCommand(),
+            new SetProjectorPowerCommandArgs(projectorPower),
+            registry
+        );
+    }
+
+    /// <summary>
+    /// Publishes the setting of projector brightness to the command bus.
+    /// A projector that is off, or a brightness outside 0 to 100, is refused.
+    /// </summary>
+    /// <param name="projectorBrightness">Each projector with the brightness to give it, in percent.</param>
+    /// <param name="registry"></param>
+    public static void SetBrightness(
+        List<(Projector, double)> projectorBrightness,
+        DeviceRegistry? registry = null
+    )
+    {
+        registry ??= DeviceRegistry.Instance;
+        CommandBus.Publish(
+            new SetProjectorBrightnessCommand(),
+            new SetProjectorBrightnessCommandArgs(projectorBrightness),
+            registry
+        );
+    }
 }

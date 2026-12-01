@@ -32,6 +32,12 @@ public sealed class CommandDispatcher(DeviceRegistry registry)
             SetSpeakerMaxVolume(maxVolume),
         SetSpeakerVolumeRequest volume =>
             SetSpeakerVolume(volume),
+        SetProjectorPowerRequest projectorPower =>
+            SetProjectorPower(projectorPower),
+        SetProjectorBrightnessRequest projectorBrightness =>
+            SetProjectorBrightness(projectorBrightness),
+        SetAirConditionerTargetRequest airConditionerTarget =>
+            SetAirConditionerTarget(airConditionerTarget),
         _ => 
             new ApiResponse(
                 Normalize(request.RequestId),
@@ -235,6 +241,130 @@ public sealed class CommandDispatcher(DeviceRegistry registry)
             ).ToList();
 
             StereoSpeakerManager.SetVolume(speakers, registry);
+
+            return new ApiResponse(requestId, true);
+        }
+        catch (Exception ex)
+        {
+            return new ApiResponse(requestId, false, Error: ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Dispatches the SetProjectorPowerCommand.
+    /// </summary>
+    /// <param name="request"></param>
+    /// <returns>An API response concerning the success or failure of the command dispatch.</returns>
+    private ApiResponse SetProjectorPower(SetProjectorPowerRequest request)
+    {
+        string requestId = Normalize(request.RequestId);
+
+        if (request.Payload?.Projectors is null || request.Payload.Projectors.Count == 0)
+        {
+            return new ApiResponse(requestId, false, Error: "payload and/or guids must not be empty.");
+        }
+
+        try
+        {
+            List<(Projector, bool)> projectors = (
+                from d in registry.GetDevicesOfType<Projector>()
+                where request.Payload.Projectors.Contains(d.Guid)
+                select (d, request.Payload.PowerOn)
+            ).ToList();
+
+            ProjectorManager.SetPower(projectors, registry);
+
+            return new ApiResponse(requestId, true);
+        }
+        catch (Exception ex)
+        {
+            return new ApiResponse(requestId, false, Error: ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Dispatches the SetProjectorBrightnessCommand. A brightness outside 0 to 100,
+    /// or a projector that is off, is refused.
+    /// </summary>
+    /// <param name="request"></param>
+    /// <returns>An API response concerning the success or failure of the command dispatch.</returns>
+    private ApiResponse SetProjectorBrightness(SetProjectorBrightnessRequest request)
+    {
+        string requestId = Normalize(request.RequestId);
+
+        if (request.Payload?.Projectors is null || request.Payload.Projectors.Count == 0)
+        {
+            return new ApiResponse(requestId, false, Error: "payload and/or guids must not be empty.");
+        }
+
+        if (!IsPercent(request.Payload.Brightness))
+        {
+            return new ApiResponse(requestId, false, Error: "The brightness must be from 0 to 100.");
+        }
+
+        try
+        {
+            List<Projector> projectors = (
+                from d in registry.GetDevicesOfType<Projector>()
+                where request.Payload.Projectors.Contains(d.Guid)
+                select d
+            ).ToList();
+
+            if (projectors.Any(p => !p.PowerOn))
+            {
+                return new ApiResponse(requestId, false, Error: "The projector is off. Turn it on first.");
+            }
+
+            ProjectorManager.SetBrightness(
+                projectors.Select(p => (p, request.Payload.Brightness)).ToList(),
+                registry
+            );
+
+            return new ApiResponse(requestId, true);
+        }
+        catch (Exception ex)
+        {
+            return new ApiResponse(requestId, false, Error: ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Dispatches the SetAirConditionerTargetCommand. A target outside the
+    /// allowed range is refused.
+    /// </summary>
+    /// <param name="request"></param>
+    /// <returns>An API response concerning the success or failure of the command dispatch.</returns>
+    private ApiResponse SetAirConditionerTarget(SetAirConditionerTargetRequest request)
+    {
+        string requestId = Normalize(request.RequestId);
+
+        if (request.Payload?.AirConditioners is null || request.Payload.AirConditioners.Count == 0)
+        {
+            return new ApiResponse(requestId, false, Error: "payload and/or guids must not be empty.");
+        }
+
+        double target = request.Payload.TargetTemperature;
+
+        if (!double.IsFinite(target)
+            || target < AirConditioner.MinTargetTemperature
+            || target > AirConditioner.MaxTargetTemperature)
+        {
+            return new ApiResponse(
+                requestId,
+                false,
+                Error: $"The target must be from {AirConditioner.MinTargetTemperature} "
+                    + $"to {AirConditioner.MaxTargetTemperature} C.");
+        }
+
+        try
+        {
+            List<(AirConditioner, double)> conditioners = (
+                from d in registry.GetDevicesOfType<AirConditioner>()
+                where request.Payload.AirConditioners.Contains(d.Guid)
+                select (d, target)
+            ).ToList();
+
+            AirConditionerManager.SetTargetTemperature(conditioners, registry);
 
             return new ApiResponse(requestId, true);
         }

@@ -23,6 +23,21 @@ public sealed class Projector : DataFileDevice
     public double Brightness { get; set; }
 
     /// <summary>
+    /// The brightness the operator asked for, from 0 to 100 percent.
+    /// <see cref="Brightness"/> is what the projector reports back, which
+    /// the data file drives in this simulation.
+    /// </summary>
+    public double TargetBrightness
+    {
+        get;
+        set => field = Math.Clamp(value, MinBrightness, MaxBrightness);
+    } = 80;
+
+    public const double MinBrightness = 0;
+
+    public const double MaxBrightness = 100;
+
+    /// <summary>
     /// Lens focus (0-100).
     /// </summary>
     public double Focus { get; set; } = 50;

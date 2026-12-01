@@ -10,6 +10,7 @@ public record ProjectorStateDto(
     string Name,
     bool PowerOn,
     double Brightness,
+    double TargetBrightness,
     double Focus,
     double KeystoneHorizontal,
     double KeystoneVertical,
@@ -19,6 +20,7 @@ public record ProjectorStateDto(
 {
     public ProjectorStateDto(Projector device) :
         this(device.Guid, device.Name, device.PowerOn, device.Brightness,
+        device.TargetBrightness,
         device.Focus, device.KeystoneHorizontal, device.KeystoneVertical,
         device.Status.ToString(), DeviceReadingDto.From(device.LastReading)) {}
 }

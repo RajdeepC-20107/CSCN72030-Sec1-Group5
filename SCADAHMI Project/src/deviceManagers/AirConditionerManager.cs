@@ -40,4 +40,23 @@ public class AirConditionerManager : IDeviceManager<AirConditioner, CreateAirCon
 
         return registry.Unsubscribe(device);
     }
+
+    /// <summary>
+    /// Publishes the setting of air conditioner target temperatures to the command bus.
+    /// A target outside the allowed range is refused.
+    /// </summary>
+    /// <param name="targets">Each air conditioner with the target to give it, in degrees Celsius.</param>
+    /// <param name="registry"></param>
+    public static void SetTargetTemperature(
+        List<(AirConditioner, double)> targets,
+        DeviceRegistry? registry = null
+    )
+    {
+        registry ??= DeviceRegistry.Instance;
+        CommandBus.Publish(
+            new SetAirConditionerTargetCommand(),
+            new SetAirConditionerTargetCommandArgs(targets),
+            registry
+        );
+    }
 }
