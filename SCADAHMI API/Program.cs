@@ -59,6 +59,8 @@ if (builder.Environment.IsDevelopment())
 builder.Services.AddSingleton<DeviceRegistry>(DeviceRegistry.Instance);
 builder.Services.AddSingleton<CommandDispatcher>();
 builder.Services.AddSingleton<DeviceStateNotifier>();
+builder.Services.AddSingleton<InterruptHandler>();
+builder.Services.AddSingleton<InterruptNotifier>();
 
 var app = builder.Build();
 
@@ -91,6 +93,13 @@ app.MapHub<ScadaHub>("/hub");
 DeviceStateNotifier notifier = app.Services.GetRequiredService<DeviceStateNotifier>();
 DeviceRegistry deviceRegistry = app.Services.GetRequiredService<DeviceRegistry>();
 deviceRegistry.Changed += (_, version) => _ = notifier.PublishAsync(deviceRegistry, version);
+
+// The interrupt state depends on the device statuses and on the settings, so
+// it is re-checked after either one changes and pushed only when it differs.
+InterruptNotifier interruptNotifier = app.Services.GetRequiredService<InterruptNotifier>();
+InterruptHandler interruptHandler = app.Services.GetRequiredService<InterruptHandler>();
+deviceRegistry.Changed += (_, _) => _ = interruptNotifier.PublishIfChangedAsync();
+interruptHandler.SettingsChanged += (_, _) => _ = interruptNotifier.PublishIfChangedAsync();
 
 // Data-file devices are polled at a fixed interval through the CommandBus.
 // Every poll bumps the registry version, so the readings reach SignalR

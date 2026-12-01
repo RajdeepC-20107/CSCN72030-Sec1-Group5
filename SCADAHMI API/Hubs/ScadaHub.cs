@@ -13,7 +13,7 @@ namespace SCADAHMI_API.Hubs;
 /// have to wait for the next version change; all later broadcasts are done
 /// by DeviceStateNotifier instead.
 /// </summary>
-public class ScadaHub(DeviceRegistry registry) : Hub<IDeviceClient>
+public class ScadaHub(DeviceRegistry registry, InterruptNotifier interrupts) : Hub<IDeviceClient>
 {
     /// <summary>
     /// Sends the current snapshot to the newly connected client only.
@@ -24,6 +24,7 @@ public class ScadaHub(DeviceRegistry registry) : Hub<IDeviceClient>
             DeviceSnapshotFactory.Create(registry, registry.Version);
 
         await Clients.Caller.DevicesChanged(snapshot);
+        await Clients.Caller.InterruptChanged(interrupts.Current());
         await base.OnConnectedAsync();
     }
 }
