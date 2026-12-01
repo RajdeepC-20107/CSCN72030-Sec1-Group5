@@ -6,6 +6,7 @@ namespace SCADAHMI_Project;
 /// </summary>
 public sealed class Projector : DataFileDevice
 {
+    /// <summary>Parameterized constructor for a Projector object.</summary>
     /// <param name="dataFilePath">The data file to read. Defaults to the bundled projector.csv.</param>
     public Projector(string? dataFilePath = null)
         : base(dataFilePath ?? DataFilePaths.Projector) { }

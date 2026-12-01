@@ -8,6 +8,7 @@ namespace SCADAHMI_Project;
 /// </summary>
 public sealed class MotionSensor : DataFileDevice
 {
+    /// <summary>Parameterized constructor for a MotionSensor object.</summary>
     /// <param name="dataFilePath">The data file to read. Defaults to the bundled motion_sensor.csv.</param>
     public MotionSensor(string? dataFilePath = null)
         : base(dataFilePath ?? DataFilePaths.MotionSensor) { }

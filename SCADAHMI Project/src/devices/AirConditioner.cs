@@ -6,6 +6,7 @@ namespace SCADAHMI_Project;
 /// </summary>
 public sealed class AirConditioner : DataFileDevice
 {
+    /// <summary>Parameterized constructor for an AirConditioner object.</summary>
     /// <param name="dataFilePath">The data file to read. Defaults to the bundled ac.csv.</param>
     public AirConditioner(string? dataFilePath = null)
         : base(dataFilePath ?? DataFilePaths.AirConditioner) { }

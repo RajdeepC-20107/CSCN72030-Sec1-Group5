@@ -6,6 +6,7 @@ namespace SCADAHMI_Project;
 /// </summary>
 public sealed class StereoSpeaker : DataFileDevice
 {
+    /// <summary>Parameterized constructor for a StereoSpeaker object.</summary>
     /// <param name="position">The speaker group this speaker belongs to.</param>
     /// <param name="dataFilePath">
     /// The data file to read. Defaults to the bundled file for the position.
