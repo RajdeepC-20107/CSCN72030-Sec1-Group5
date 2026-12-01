@@ -9,6 +9,11 @@ namespace SCADAHMI_Project;
 /// alone in between, so it holds until the next event.
 /// </para>
 /// <para>
+/// When the show ends the lights go back to the level they had before it
+/// started, unless the operator changed that light by hand since the
+/// automatic rules last moved it.
+/// </para>
+/// <para>
 /// Movement means the set of occupied seats changed since the last
 /// observation. Call <see cref="Observe"/> after every poll.
 /// </para>
@@ -29,6 +34,12 @@ public sealed class LightingAutomation
     private readonly Lock gate = new();
     private bool showPlaying;
     private string? lastSeats;
+
+    /// <summary>
+    /// For each light that was there when the show started: the level it had
+    /// before the show, and the level the automatic rules last gave it.
+    /// </summary>
+    private readonly Dictionary<Guid, (double Before, double Automatic)> levels = [];
 
     /// <param name="registry">Defaults to DeviceRegistry.Instance.</param>
     public LightingAutomation(DeviceRegistry? registry = null)
@@ -62,13 +73,24 @@ public sealed class LightingAutomation
             showPlaying = true;
             // Movement from before the show must not count as movement during it.
             lastSeats = CurrentSeats();
-            SetLights(level => Math.Min(level, DimLevel));
+
+            levels.Clear();
+            IReadOnlyList<Lights> lights = registry.GetDevicesOfType<Lights>();
+            foreach(Lights light in lights)
+            {
+                levels[light.Guid] = (light.TargetBrightness, light.TargetBrightness);
+            }
+
+            SetLights(lights, level => Math.Min(level, DimLevel));
+            RecordAutomaticLevels(lights, previous: null);
             return true;
         }
     }
 
     /// <summary>
-    /// Ends the show. The lights stay where they are.
+    /// Ends the show. Each light goes back to the level it had before the
+    /// show, unless it was changed by hand since the automatic rules last
+    /// moved it, in which case it stays where it is.
     /// </summary>
     /// <returns>False when no show was playing.</returns>
     public bool EndShow()
@@ -81,6 +103,20 @@ public sealed class LightingAutomation
             }
 
             showPlaying = false;
+
+            List<(Lights, double)> restores = registry.GetDevicesOfType<Lights>()
+                .Where(light => levels.TryGetValue(light.Guid, out var seen)
+                    && light.TargetBrightness == seen.Automatic)
+                .Select(light => (light, levels[light.Guid].Before))
+                .ToList();
+
+            levels.Clear();
+
+            if(restores.Count > 0)
+            {
+                LightsManager.SetBrightness(restores, registry);
+            }
+
             return true;
         }
     }
@@ -104,7 +140,11 @@ public sealed class LightingAutomation
                 return false;
             }
 
-            SetLights(level => Math.Max(level, MotionLevel));
+            IReadOnlyList<Lights> lights = registry.GetDevicesOfType<Lights>();
+            Dictionary<Guid, double> previous = lights.ToDictionary(l => l.Guid, l => l.TargetBrightness);
+
+            SetLights(lights, level => Math.Max(level, MotionLevel));
+            RecordAutomaticLevels(lights, previous);
             return true;
         }
     }
@@ -120,15 +160,39 @@ public sealed class LightingAutomation
                 .Select(sensor => string.Join(",", sensor.OccupiedSeats))
         );
 
-    private void SetLights(Func<double, double> next)
+    private void SetLights(IReadOnlyList<Lights> lights, Func<double, double> next)
     {
-        List<(Lights, double)> changes = registry.GetDevicesOfType<Lights>()
+        List<(Lights, double)> changes = lights
             .Select(light => (light, next(light.TargetBrightness)))
             .ToList();
 
         if(changes.Count > 0)
         {
             LightsManager.SetBrightness(changes, registry);
+        }
+    }
+
+    /// <summary>
+    /// Remembers the level the automatic rules just gave each light that
+    /// they actually moved, so a later change by hand can be told apart.
+    /// </summary>
+    /// <param name="lights"></param>
+    /// <param name="previous">The levels before the rules ran, or null to record every light.</param>
+    private void RecordAutomaticLevels(IReadOnlyList<Lights> lights, Dictionary<Guid, double>? previous)
+    {
+        foreach(Lights light in lights)
+        {
+            if(!levels.TryGetValue(light.Guid, out var seen))
+            {
+                continue;
+            }
+
+            if(previous is null
+                || !previous.TryGetValue(light.Guid, out double before)
+                || before != light.TargetBrightness)
+            {
+                levels[light.Guid] = (seen.Before, light.TargetBrightness);
+            }
         }
     }
 }

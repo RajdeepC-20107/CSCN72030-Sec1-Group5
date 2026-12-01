@@ -173,7 +173,7 @@ public sealed class LightingAutomationTests
     }
 
     [TestMethod]
-    public void MovementAfterTheShowEndsDoesNotRaiseTheLights()
+    public void MovementAfterTheShowEndsDoesNotChangeTheLights()
     {
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
@@ -186,7 +186,7 @@ public sealed class LightingAutomationTests
         Poll(registry, automation);
 
         Assert.IsFalse(automation.ShowPlaying);
-        Assert.AreEqual(15, lights.TargetBrightness);
+        Assert.AreEqual(100, lights.TargetBrightness);
     }
 
     [TestMethod]
@@ -236,6 +236,133 @@ public sealed class LightingAutomationTests
 
         Poll(registry, automation);
         Assert.AreEqual(LightingAutomation.MotionLevel, lights.TargetBrightness);
+    }
+
+    // Ending the show
+
+    [TestMethod]
+    public void EndingTheShowBringsTheLightsBackToTheirLevelFromBeforeIt()
+    {
+        DeviceRegistry registry = new();
+        Lights lights = NewLights(registry);
+        LightsManager.SetBrightness([(lights, 60)], registry);
+        LightingAutomation automation = new(registry);
+        automation.StartShow();
+        Assert.AreEqual(15, lights.TargetBrightness);
+
+        automation.EndShow();
+
+        Assert.AreEqual(60, lights.TargetBrightness);
+    }
+
+    [TestMethod]
+    public void EndingTheShowAfterTheLightsRoseOnMovementRestoresTheLevelFromBeforeIt()
+    {
+        DeviceRegistry registry = new();
+        Lights lights = NewLights(registry);
+        LightsManager.SetBrightness([(lights, 30)], registry);
+        NewSensor(registry, 0, 1);
+        LightingAutomation automation = new(registry);
+        automation.StartShow();
+        Poll(registry, automation);
+        Poll(registry, automation);
+        Assert.AreEqual(LightingAutomation.MotionLevel, lights.TargetBrightness);
+
+        automation.EndShow();
+
+        Assert.AreEqual(30, lights.TargetBrightness);
+    }
+
+    [TestMethod]
+    public void EndingTheShowLeavesALevelSetByHandDuringItAlone()
+    {
+        DeviceRegistry registry = new();
+        Lights lights = NewLights(registry);
+        LightsManager.SetBrightness([(lights, 60)], registry);
+        LightingAutomation automation = new(registry);
+        automation.StartShow();
+        LightsManager.SetBrightness([(lights, 40)], registry);
+
+        automation.EndShow();
+
+        Assert.AreEqual(40, lights.TargetBrightness);
+    }
+
+    [TestMethod]
+    public void EndingTheShowKeepsALevelThatWasAlreadyDimmerThanTheDimLevel()
+    {
+        DeviceRegistry registry = new();
+        Lights lights = NewLights(registry);
+        LightsManager.SetBrightness([(lights, 8)], registry);
+        LightingAutomation automation = new(registry);
+        automation.StartShow();
+        int before = registry.Version;
+
+        automation.EndShow();
+
+        Assert.AreEqual(8, lights.TargetBrightness);
+        Assert.AreEqual(before, registry.Version);
+    }
+
+    [TestMethod]
+    public void EndingTheShowBumpsTheVersionWhenLightsAreRestored()
+    {
+        DeviceRegistry registry = new();
+        NewLights(registry);
+        LightingAutomation automation = new(registry);
+        automation.StartShow();
+        int before = registry.Version;
+
+        automation.EndShow();
+
+        Assert.AreEqual(before + 1, registry.Version);
+    }
+
+    [TestMethod]
+    public void EndingTheShowTwiceRestoresOnlyOnce()
+    {
+        DeviceRegistry registry = new();
+        Lights lights = NewLights(registry);
+        LightsManager.SetBrightness([(lights, 60)], registry);
+        LightingAutomation automation = new(registry);
+        automation.StartShow();
+        automation.EndShow();
+        LightsManager.SetBrightness([(lights, 25)], registry);
+
+        bool ended = automation.EndShow();
+
+        Assert.IsFalse(ended);
+        Assert.AreEqual(25, lights.TargetBrightness);
+    }
+
+    [TestMethod]
+    public void LightsAddedDuringTheShowAreNotChangedWhenItEnds()
+    {
+        DeviceRegistry registry = new();
+        LightingAutomation automation = new(registry);
+        automation.StartShow();
+        Lights late = NewLights(registry);
+
+        automation.EndShow();
+
+        Assert.AreEqual(100, late.TargetBrightness);
+    }
+
+    [TestMethod]
+    public void ANewShowRestoresToTheLevelFromBeforeThatShow()
+    {
+        DeviceRegistry registry = new();
+        Lights lights = NewLights(registry);
+        LightsManager.SetBrightness([(lights, 60)], registry);
+        LightingAutomation automation = new(registry);
+        automation.StartShow();
+        automation.EndShow();
+        LightsManager.SetBrightness([(lights, 90)], registry);
+
+        automation.StartShow();
+        automation.EndShow();
+
+        Assert.AreEqual(90, lights.TargetBrightness);
     }
 
     // The set level command
