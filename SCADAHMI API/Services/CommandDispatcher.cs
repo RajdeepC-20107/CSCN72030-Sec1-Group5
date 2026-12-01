@@ -28,6 +28,8 @@ public sealed class CommandDispatcher(DeviceRegistry registry)
             PrintHelloDeviceMessages(printMessages),
         SetLightsRGBRequest lightsRGB => 
             SetLightsRGB(lightsRGB),
+        SetLightsBrightnessRequest lightsBrightness =>
+            SetLightsBrightness(lightsBrightness),
         SetSpeakerMaxVolumeRequest maxVolume =>
             SetSpeakerMaxVolume(maxVolume),
         SetSpeakerVolumeRequest volume =>
@@ -167,6 +169,43 @@ public sealed class CommandDispatcher(DeviceRegistry registry)
                 request.Payload.Blue,
                 registry
             );
+
+            return new ApiResponse(requestId, true);
+        }
+        catch (Exception ex)
+        {
+            return new ApiResponse(requestId, false, Error: ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Dispatches the SetLightsBrightnessCommand. A level outside 0 to 100 is refused.
+    /// </summary>
+    /// <param name="request"></param>
+    /// <returns>An API response concerning the success or failure of the command dispatch.</returns>
+    private ApiResponse SetLightsBrightness(SetLightsBrightnessRequest request)
+    {
+        string requestId = Normalize(request.RequestId);
+
+        if (request.Payload?.Lights is null || request.Payload.Lights.Count == 0)
+        {
+            return new ApiResponse(requestId, false, Error: "payload and/or guids must not be empty.");
+        }
+
+        if (!IsPercent(request.Payload.Brightness))
+        {
+            return new ApiResponse(requestId, false, Error: "The brightness must be from 0 to 100.");
+        }
+
+        try
+        {
+            List<(Lights, double)> lights = (
+                from d in registry.GetDevicesOfType<Lights>()
+                where request.Payload.Lights.Contains(d.Guid)
+                select (d, request.Payload.Brightness)
+            ).ToList();
+
+            LightsManager.SetBrightness(lights, registry);
 
             return new ApiResponse(requestId, true);
         }

@@ -58,6 +58,7 @@ if (builder.Environment.IsDevelopment())
 // Shared domain state and application services
 builder.Services.AddSingleton<DeviceRegistry>(DeviceRegistry.Instance);
 builder.Services.AddSingleton<CommandDispatcher>();
+builder.Services.AddSingleton(sp => new LightingAutomation(sp.GetRequiredService<DeviceRegistry>()));
 builder.Services.AddSingleton<DeviceStateNotifier>();
 
 var app = builder.Build();
@@ -97,6 +98,9 @@ deviceRegistry.Changed += (_, version) => _ = notifier.PublishAsync(deviceRegist
 // clients through the same Changed event as any other change.
 double pollSeconds = app.Configuration.GetValue("DevicePolling:IntervalSeconds", 1.0);
 DevicePoller devicePoller = new(deviceRegistry);
+// The automatic lights look at the seat sensor after every poll.
+LightingAutomation lightingAutomation = app.Services.GetRequiredService<LightingAutomation>();
+devicePoller.Polled += (_, _) => lightingAutomation.Observe();
 devicePoller.Start(TimeSpan.FromSeconds(pollSeconds));
 app.Lifetime.ApplicationStopping.Register(devicePoller.Stop);
 
