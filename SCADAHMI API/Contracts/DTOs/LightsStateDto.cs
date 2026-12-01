@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using SCADAHMI_Project;
 
 namespace SCADAHMI_API.Contracts.DTOs;
@@ -13,6 +14,9 @@ namespace SCADAHMI_API.Contracts.DTOs;
 /// <param name="Red"></param>
 /// <param name="Green"></param>
 /// <param name="Blue"></param>
+// The device-taking constructor makes the positional one ambiguous to
+// System.Text.Json, so tell it which constructor to use.
+[method: JsonConstructor]
 public record LightsStateDto(
     Guid Guid,
     string Name,
