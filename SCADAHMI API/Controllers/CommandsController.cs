@@ -30,6 +30,14 @@ public class CommandsController(CommandDispatcher dispatcher) : ControllerBase
     public IActionResult SetLightsRGB(SetLightsRGBRequest request)
         => StandardDispatch(request);
 
+    [HttpPost("set-max-volume")]
+    public IActionResult SetSpeakerMaxVolume(SetSpeakerMaxVolumeRequest request)
+        => StandardDispatch(request);
+
+    [HttpPost("set-volume")]
+    public IActionResult SetSpeakerVolume(SetSpeakerVolumeRequest request)
+        => StandardDispatch(request);
+
     /// <summary>
     /// This method exists since every HttpPost was the same.
     /// </summary>

@@ -40,4 +40,41 @@ public class StereoSpeakerManager : IDeviceManager<StereoSpeaker, CreateStereoSp
 
         return registry.Unsubscribe(device);
     }
+
+    /// <summary>
+    /// Publishes the setting of each speaker's maximum volume to the command bus.
+    /// </summary>
+    /// <param name="speakerMaxVolumes">Each speaker with its new maximum volume, in percent.</param>
+    /// <param name="registry"></param>
+    public static void SetMaxVolume(
+        List<(StereoSpeaker, double)> speakerMaxVolumes,
+        DeviceRegistry? registry = null
+    )
+    {
+        registry ??= DeviceRegistry.Instance;
+        CommandBus.Publish(
+            new SetSpeakerMaxVolumeCommand(),
+            new SetSpeakerMaxVolumeCommandArgs(speakerMaxVolumes),
+            registry
+        );
+    }
+
+    /// <summary>
+    /// Publishes the setting of each speaker's volume to the command bus.
+    /// The volume is held at or below the speaker's maximum.
+    /// </summary>
+    /// <param name="speakerVolumes">Each speaker with the volume asked for, in percent.</param>
+    /// <param name="registry"></param>
+    public static void SetVolume(
+        List<(StereoSpeaker, double)> speakerVolumes,
+        DeviceRegistry? registry = null
+    )
+    {
+        registry ??= DeviceRegistry.Instance;
+        CommandBus.Publish(
+            new SetSpeakerVolumeCommand(),
+            new SetSpeakerVolumeCommandArgs(speakerVolumes),
+            registry
+        );
+    }
 }

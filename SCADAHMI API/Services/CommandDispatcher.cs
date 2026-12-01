@@ -28,6 +28,10 @@ public sealed class CommandDispatcher(DeviceRegistry registry)
             PrintHelloDeviceMessages(printMessages),
         SetLightsRGBRequest lightsRGB => 
             SetLightsRGB(lightsRGB),
+        SetSpeakerMaxVolumeRequest maxVolume =>
+            SetSpeakerMaxVolume(maxVolume),
+        SetSpeakerVolumeRequest volume =>
+            SetSpeakerVolume(volume),
         _ => 
             new ApiResponse(
                 Normalize(request.RequestId),
@@ -165,6 +169,83 @@ public sealed class CommandDispatcher(DeviceRegistry registry)
             return new ApiResponse(requestId, false, Error: ex.Message);
         }
     }
+
+    /// <summary>
+    /// Dispatches the SetSpeakerMaxVolumeCommand.
+    /// </summary>
+    /// <param name="request"></param>
+    /// <returns>An API response concerning the success or failure of the command dispatch.</returns>
+    private ApiResponse SetSpeakerMaxVolume(SetSpeakerMaxVolumeRequest request)
+    {
+        string requestId = Normalize(request.RequestId);
+
+        if (request.Payload?.Speakers is null || request.Payload.Speakers.Count == 0)
+        {
+            return new ApiResponse(requestId, false, Error: "payload and/or guids must not be empty.");
+        }
+
+        if (!IsPercent(request.Payload.MaxVolume))
+        {
+            return new ApiResponse(requestId, false, Error: "The maximum volume must be from 0 to 100.");
+        }
+
+        try
+        {
+            List<(StereoSpeaker, double)> speakers = (
+                from d in registry.GetDevicesOfType<StereoSpeaker>()
+                where request.Payload.Speakers.Contains(d.Guid)
+                select (d, request.Payload.MaxVolume)
+            ).ToList();
+
+            StereoSpeakerManager.SetMaxVolume(speakers, registry);
+
+            return new ApiResponse(requestId, true);
+        }
+        catch (Exception ex)
+        {
+            return new ApiResponse(requestId, false, Error: ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Dispatches the SetSpeakerVolumeCommand.
+    /// </summary>
+    /// <param name="request"></param>
+    /// <returns>An API response concerning the success or failure of the command dispatch.</returns>
+    private ApiResponse SetSpeakerVolume(SetSpeakerVolumeRequest request)
+    {
+        string requestId = Normalize(request.RequestId);
+
+        if (request.Payload?.Speakers is null || request.Payload.Speakers.Count == 0)
+        {
+            return new ApiResponse(requestId, false, Error: "payload and/or guids must not be empty.");
+        }
+
+        if (!double.IsFinite(request.Payload.Volume) || request.Payload.Volume < 0)
+        {
+            return new ApiResponse(requestId, false, Error: "The volume must be 0 or more.");
+        }
+
+        try
+        {
+            List<(StereoSpeaker, double)> speakers = (
+                from d in registry.GetDevicesOfType<StereoSpeaker>()
+                where request.Payload.Speakers.Contains(d.Guid)
+                select (d, request.Payload.Volume)
+            ).ToList();
+
+            StereoSpeakerManager.SetVolume(speakers, registry);
+
+            return new ApiResponse(requestId, true);
+        }
+        catch (Exception ex)
+        {
+            return new ApiResponse(requestId, false, Error: ex.Message);
+        }
+    }
+
+    private static bool IsPercent(double value) =>
+        double.IsFinite(value) && value is >= 0 and <= 100;
 
     /// <summary>
     /// Used to create a requestId if one is not already made.
