@@ -17,104 +17,47 @@ dotnet add package Microsoft.EntityFrameworkCore.Design --version 10.0.14
 dotnet tool install --global dotnet-ef --version 10.0.14
 ```
 
-`dotnet-ef` is only needed when you create a new migration; the API applies existing ones on startup.
-
 ### Run the webpage
 
 From the terminal, with the entire project folder as the directory, run 
 `dotnet run --project 'SCADAHMI API/SCADAHMI API.csproj'`, then open the
-local host link at http://localhost:5207. The port comes from `SCADAHMI API/Properties/launchSettings.json`.
+local host link.
 
-The first run also creates `SCADAHMI API/absolute-cinema.db` and applies the migrations; see [Event logging](#event-logging) below.
+## Tests
 
-## Event logging
-
-Every POST that reaches a controller, and every command the bus runs, is recorded in a local SQLite database. This is already wired up, so a new device type or command needs no logging code of its own. The rest of this section is for reading the rows and for the few cases where you do have to touch it.
-
-### Where the database lives
-
-The connection string is `DefaultConnection` in `SCADAHMI API/appsettings.json` and points at `Data Source=absolute-cinema.db`. Because the path is relative, the file ends up in `SCADAHMI API/absolute-cinema.db` even when you launch from the repository root. The API project folder is the content root, not the directory you happened to type the command in.
-
-The file is created on the first run, and any pending migrations are applied before the server starts listening, so `dotnet run` is all you need.
-
-`*.db` is in `.gitignore`, so the database stays local and is never committed. That also means each copy of the API has its own database, and the log only records what that one server did. SQLite is a file, not a database server: don't put it on a network share and don't point several servers at it. If you ever need a shared database, that's the point where you switch to something like PostgreSQL.
-
-The device registry lives in memory, so restarting the API empties the device list but keeps the log. That's intended: the log is history, not current state.
-
-### The two tables
-
-| Table | One row per | Written by |
-|---|---|---|
-| `ApiEvents` | POST request and its response | `CommandsController.StandardDispatch` and `DevicesController.Respond` |
-| `CommandEvents` | command executed by the bus | `CommandBus.CommandExecuted`, forwarded in `Program.cs` |
-
-`ApiEvents`:
-
-| Column | Meaning |
-|---|---|
-| `Id` | Autoincrement key. This is not the `requestId`. |
-| `RequestId` | The envelope's `requestId`, or the GUID generated when none was sent. Repeats are allowed, so it is not unique. |
-| `OccurredAt` | When the response was produced, in UTC. |
-| `RequestType` | The concrete request record, for example `SetLightsRGBRequest`. |
-| `RequestJson` / `ResponseJson` | The full bodies as camelCase JSON. |
-| `Success`, `StatusCode`, `Error` | The response's success flag and error, plus the HTTP status, which the response body does not carry. |
-| `Version` | Registry version when the response was produced. For create and remove this is the only version record, because they do not run commands. |
-
-`CommandEvents`:
-
-| Column | Meaning |
-|---|---|
-| `Id` | Autoincrement key. |
-| `OccurredAt` | When the command finished executing, in UTC. |
-| `CommandType` | The concrete command, for example `SetLightsRGBCommand`. |
-| `ArgsJson` | The arguments as camelCase JSON. For RGB this includes whole device objects, so rows can be large. |
-| `Version` | Registry version after execution. |
-| `VersionChanged` | True if the command changed something and bumped the version; false if it ran but had no effect. |
-
-### What is and isn't logged
-
-- Every POST is logged, including failures. A `400` or `404` still gets a row with `Success = 0` and its `Error` filled in.
-- `GET /api/devices` is deliberately not logged. Clients poll it, and the table would fill with rows saying nothing changed.
-- Create and remove only appear in `ApiEvents`. They go through the device managers instead of the command bus.
-- Commands that change nothing are still logged, with `VersionChanged = false`. That is the reason the column exists.
-- Rows are written by a background worker, so they can appear a moment after the response. A failed write is logged to the console and never breaks the request.
-
-If you add a new controller, it does not log itself. Either copy the `Respond` helper from `DevicesController` or call `eventLog.EnqueueRequest(request, response, statusCode, registry.Version)` before returning. New commands and device types inside the existing controllers need no change.
-
-### Reading the rows
-
-You can query while the API is running. From `SCADAHMI API`:
+There are two MSTest projects. Run them from the repository root:
 
 ```bash
-sqlite3 -header -column absolute-cinema.db \
-  "SELECT Id, RequestId, RequestType, StatusCode, Success, Version FROM ApiEvents ORDER BY Id DESC LIMIT 10;"
-
-sqlite3 -header -column absolute-cinema.db \
-  "SELECT Id, CommandType, VersionChanged, Version FROM CommandEvents ORDER BY Id DESC LIMIT 10;"
+dotnet test DomainTests/DomainTests.csproj
+dotnet test ApiTests/ApiTests.csproj
 ```
 
-DB Browser for SQLite is a friendlier option if you would rather click than type. Either way, the `requestId` the web client prints in its Activity log matches `ApiEvents.RequestId`, which is the quickest way to line a click up with a row.
+Add `-c Release` to test the same configuration used for a release build, for
+example `dotnet test ApiTests/ApiTests.csproj -c Release`.
 
-### Changing the schema
+`DomainTests` covers domain-only behavior — the device registry, command bus,
+and device managers — and references only `SCADAHMI Project`.
 
-Add the property to `ApiEvent` or `CommandEvent`, then from `SCADAHMI API`:
+`ApiTests` references the API project and is split into three categories:
+
+- `Unit`: dispatchers, DTO serialization, SignalR hub/notifier, and event-log
+  components.
+- `Integration`: controller endpoints, SQLite event logging, and migrations
+  against a real `WebApplicationFactory` host.
+- `System`: a real SignalR client connected to the in-process test server.
+
+Each `ApiTests` integration/system test gets its own temporary SQLite database
+and the host applies migrations at startup, so no separately running API or
+database is needed. The assembly is marked `DoNotParallelize` to avoid tests
+interfering with each other.
+
+To run a single `ApiTests` category:
 
 ```bash
-dotnet ef migrations add <Name>
+dotnet test ApiTests/ApiTests.csproj -c Release --filter "TestCategory=Unit"
+dotnet test ApiTests/ApiTests.csproj -c Release --filter "TestCategory=Integration"
+dotnet test ApiTests/ApiTests.csproj -c Release --filter "TestCategory=System"
 ```
-
-Restart the API and the migration is applied. If you skip this, the column does not exist and every insert will fail.
-
-### Growth
-
-Nothing prunes the tables. The poll is excluded for that reason, but a long-running instance still grows, and `ArgsJson` can be large. If it gets in the way, delete old rows:
-
-```sql
-DELETE FROM ApiEvents WHERE datetime(OccurredAt) < datetime('now', '-7 days');
-DELETE FROM CommandEvents WHERE datetime(OccurredAt) < datetime('now', '-7 days');
-```
-
-Deleting rows does not shrink the file; `VACUUM` does, if you care.
 
 ## Process of adding a new device + commands
 
@@ -370,8 +313,6 @@ public IActionResult Remove(RemoveDeviceRequest request)
     ));
 }
 ```
-The current `DevicesController` sends every one of those returns through a private `Respond` helper, which logs the request and response to `ApiEvents` before returning, so the snippets above are slightly older than the file. If you add a new controller, copy that helper rather than returning `Ok`/`BadRequest` directly, or its endpoints will not appear in the log.
-
 After all that hard work, you can finally modify your actual frontend code to create and remove the new type of device! That was 6 files created and 5 files modified.
 
 But of course, that is only the first of three tiers.
@@ -571,8 +512,6 @@ public sealed class CommandDispatcher(DeviceRegistry registry)
 ```
 And that is it! There's way less files to jump through in comparison. with 3 new files added and 3 files modified. As stated though, this process has to be repeated for every command, so it ends up taking the most time (probably). It can definitely get mind numbing.
 
-There is no per-command logging work to add. `StandardDispatch` writes the request and response to the `ApiEvents` table, and the bus writes the command itself to `CommandEvents` (see [Event logging](#event-logging)). The `StandardDispatch` shown above is the older, shorter version; the real one also carries `DeviceRegistry` and `EventLogService` so it can stamp the version and log before returning.
-
 Now all that's left is to use this API
 
 ### Tier 1: The frontend
@@ -598,7 +537,7 @@ There is one envelope for every POST, so you never need to go digging through th
 }
 ```
 
-`requestId` is optional — the server generates one when it is blank — but sending it makes it much easier to match a request to its [log entry](#event-logging). Only the `payload` changes per endpoint. Shown are the endpoints that exist as of this README.md being written:
+`requestId` is optional — the server generates one when it is blank — but sending it makes it much easier to match a request to its log entry. Only the `payload` changes per endpoint. Shown are the endpoints that exist as of this README.md being written:
 
 | Endpoint | `payload` |
 |---|---|
