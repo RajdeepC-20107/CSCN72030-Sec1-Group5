@@ -71,6 +71,8 @@ builder.Services.AddSingleton(commandBus);
 builder.Services.AddSingleton<DevicePoller>();
 builder.Services.AddSingleton<CommandDispatcher>();
 builder.Services.AddSingleton<DeviceStateNotifier>();
+builder.Services.AddSingleton<InterruptHandler>();
+builder.Services.AddSingleton<InterruptNotifier>();
 
 // Event logging
 builder.Services.AddSingleton<EventLogQueue>();
@@ -134,6 +136,13 @@ void PublishState(int version) =>
 
 deviceRegistry.Changed += (_, version) => PublishState(version);
 motionSenseableRegistry.Changed += (_, version) => PublishState(version);
+
+// The interrupt state depends on the device statuses and on the settings, so
+// it is re-checked after either one changes and pushed only when it differs.
+InterruptNotifier interruptNotifier = app.Services.GetRequiredService<InterruptNotifier>();
+InterruptHandler interruptHandler = app.Services.GetRequiredService<InterruptHandler>();
+deviceRegistry.Changed += (_, _) => _ = interruptNotifier.PublishIfChangedAsync();
+interruptHandler.SettingsChanged += (_, _) => _ = interruptNotifier.PublishIfChangedAsync();
 
 // Data-file devices are polled at a fixed interval owned by the domain.
 // Polling is an internal process, not a command: it does not go through the

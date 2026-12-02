@@ -16,7 +16,8 @@ namespace SCADAHMI_API.Hubs;
 public class ScadaHub(
     DeviceRegistry deviceRegistry,
     MotionSenseableRegistry motionSenseableRegistry,
-    DeviceStateNotifier notifier) : Hub<IDeviceClient>
+    DeviceStateNotifier notifier,
+    InterruptNotifier interrupts) : Hub<IDeviceClient>
 {
     /// <summary>
     /// Sends the current snapshot to the newly connected client only.
@@ -27,6 +28,7 @@ public class ScadaHub(
             DeviceSnapshotFactory.Create(deviceRegistry, motionSenseableRegistry, notifier.Version);
 
         await Clients.Caller.DevicesChanged(snapshot);
+        await Clients.Caller.InterruptChanged(interrupts.Current());
         await base.OnConnectedAsync();
     }
 }
