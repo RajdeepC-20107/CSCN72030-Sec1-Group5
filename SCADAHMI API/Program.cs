@@ -61,6 +61,8 @@ builder.Services.AddSingleton<DevicePoller>();
 builder.Services.AddSingleton<CommandDispatcher>();
 builder.Services.AddSingleton(sp => new LightingAutomation(sp.GetRequiredService<DeviceRegistry>()));
 builder.Services.AddSingleton<DeviceStateNotifier>();
+builder.Services.AddSingleton<InterruptHandler>();
+builder.Services.AddSingleton<InterruptNotifier>();
 
 // Event logging
 builder.Services.AddSingleton<EventLogQueue>();

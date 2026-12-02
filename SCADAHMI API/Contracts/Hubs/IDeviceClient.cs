@@ -13,4 +13,10 @@ public interface IDeviceClient
     /// </summary>
     /// <param name="snapshot"></param>
     Task DevicesChanged(DeviceSnapshotDto snapshot);
+
+    /// <summary>
+    /// Receives the interrupt state after connecting or whenever it changes.
+    /// </summary>
+    /// <param name="state"></param>
+    Task InterruptChanged(InterruptStateDto state);
 }
