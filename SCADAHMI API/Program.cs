@@ -57,6 +57,7 @@ if (builder.Environment.IsDevelopment())
 
 // Shared domain state and application services
 builder.Services.AddSingleton<DeviceRegistry>();
+builder.Services.AddSingleton<DevicePoller>();
 builder.Services.AddSingleton<CommandDispatcher>();
 builder.Services.AddSingleton(sp => new LightingAutomation(sp.GetRequiredService<DeviceRegistry>()));
 builder.Services.AddSingleton<DeviceStateNotifier>();
@@ -66,6 +67,8 @@ builder.Services.AddSingleton<EventLogQueue>();
 builder.Services.AddSingleton<EventLogService>();
 builder.Services.AddSingleton<CommandLogSubscription>();
 builder.Services.AddHostedService<EventLogWorker>();
+
+builder.WebHost.UseUrls("http://0.0.0.0:5207");
 
 var app = builder.Build();
 
@@ -106,20 +109,31 @@ DeviceStateNotifier notifier = app.Services.GetRequiredService<DeviceStateNotifi
 DeviceRegistry deviceRegistry = app.Services.GetRequiredService<DeviceRegistry>();
 deviceRegistry.Changed += (_, version) => _ = notifier.PublishAsync(deviceRegistry, version);
 
-// Data-file devices are polled at a fixed interval through the CommandBus.
-// Every poll bumps the registry version, so the readings reach SignalR
-// clients through the same Changed event as any other change.
-double pollSeconds = app.Configuration.GetValue("DevicePolling:IntervalSeconds", 1.0);
-DevicePoller devicePoller = new(deviceRegistry);
+// The interrupt state depends on the device statuses and on the settings, so
+// it is re-checked after either one changes and pushed only when it differs.
+InterruptNotifier interruptNotifier = app.Services.GetRequiredService<InterruptNotifier>();
+InterruptHandler interruptHandler = app.Services.GetRequiredService<InterruptHandler>();
+deviceRegistry.Changed += (_, _) => _ = interruptNotifier.PublishIfChangedAsync();
+interruptHandler.SettingsChanged += (_, _) => _ = interruptNotifier.PublishIfChangedAsync();
+
+// Data-file devices are polled at a fixed interval owned by the domain.
+// Polling is an internal process, not a command: it does not go through the
+// CommandBus and is never written to the command log.
+DevicePoller devicePoller = app.Services.GetRequiredService<DevicePoller>();
 // The automatic lights look at the seat sensor after every poll.
 LightingAutomation lightingAutomation = app.Services.GetRequiredService<LightingAutomation>();
 devicePoller.Polled += (_, _) => lightingAutomation.Observe();
-devicePoller.Start(TimeSpan.FromSeconds(pollSeconds));
-app.Lifetime.ApplicationStopping.Register(devicePoller.Stop);
+devicePoller.Start();
+app.Logger.LogInformation(
+    "Polling data-file devices every {IntervalSeconds} s.",
+    DevicePoller.DefaultInterval.TotalSeconds
+);
 
-// Every command is logged, including ones that changed nothing. Resolving the
-// singleton subscribes it to CommandBus.CommandExecuted; it unsubscribes when
-// the host is disposed, so test hosts and restarts do not stack handlers.
+// Every command the bus runs is logged, including ones that changed nothing.
+// The device poll is not a command and never reaches this subscription.
+// Resolving the singleton subscribes it to CommandBus.CommandExecuted; it
+// unsubscribes when the host is disposed, so test hosts and restarts do not
+// stack handlers.
 app.Services.GetRequiredService<CommandLogSubscription>();
 
 app.MapControllers();

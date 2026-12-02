@@ -1,13 +1,21 @@
 namespace SCADAHMI_Project;
 
 /// <summary>
-/// Polls every data-file device at a fixed interval by publishing
-/// <see cref="PollDevicesCommand"/> to the <see cref="CommandBus"/>.
-/// Each poll that reads at least one device bumps the registry version,
-/// which pushes the new readings to the Hub through DeviceRegistry.Changed.
+/// Polls every data-file device at a fixed interval. Polling is an internal
+/// process, not a command: it runs directly under the shared
+/// <see cref="DeviceGate"/> and never publishes to the <see cref="CommandBus"/>.
+/// Each poll that reads at least one device bumps the registry version, which
+/// pushes the new readings to the Hub through DeviceRegistry.Changed.
 /// </summary>
 public sealed class DevicePoller : IDisposable
 {
+    /// <summary>
+    /// The interval used by <see cref="Start()"/>. It matches the one-second
+    /// timestamps in the bundled data files, so a full file is replayed in
+    /// real time.
+    /// </summary>
+    public static TimeSpan DefaultInterval { get; } = TimeSpan.FromSeconds(1);
+
     private readonly DeviceRegistry registry;
     private readonly Lock gate = new();
     private CancellationTokenSource? cancellation;
@@ -41,10 +49,47 @@ public sealed class DevicePoller : IDisposable
     public static IReadOnlyList<DeviceReading> PollOnce(DeviceRegistry? registry = null)
     {
         registry ??= DeviceRegistry.Instance;
-        PollDevicesCommandArgs args = new();
-        CommandBus.Publish(new PollDevicesCommand(), args, registry);
-        return args.Readings;
+        List<DeviceReading> readings = [];
+
+        lock (DeviceGate.Gate)
+        {
+            // Ordered so every poll visits the devices in the same order.
+            IEnumerable<DataFileDevice> devices = registry
+                .GetDevicesOfType<DataFileDevice>()
+                .OrderBy(d => d.Guid);
+
+            foreach(DataFileDevice device in devices)
+            {
+                DeviceReading reading;
+
+                try
+                {
+                    reading = device.Read();
+                }
+                catch (Exception e)
+                {
+                    // Read should never throw, but one bad device must
+                    // never take the others down with it (NFR-006).
+                    reading = DeviceReading.Fault(device.Guid, e.Message);
+                }
+
+                readings.Add(reading);
+            }
+
+            // A poll with no data-file devices changes nothing.
+            if(readings.Count > 0)
+            {
+                registry.MarkChanged();
+            }
+        }
+
+        return readings;
     }
+
+    /// <summary>
+    /// Starts polling at <see cref="DefaultInterval"/>.
+    /// </summary>
+    public void Start() => Start(DefaultInterval);
 
     /// <summary>
     /// Starts polling every interval on a background thread.

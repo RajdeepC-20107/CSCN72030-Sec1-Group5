@@ -29,7 +29,7 @@ The first run also creates `SCADAHMI API/absolute-cinema.db` and applies the mig
 
 ## Event logging
 
-Every POST that reaches a controller, and every command the bus runs, is recorded in a local SQLite database. This is already wired up, so a new device type or command needs no logging code of its own. The rest of this section is for reading the rows and for the few cases where you do have to touch it.
+Every POST that reaches a controller, and every command the bus runs, is recorded in a local SQLite database. Polling is an internal process, not a command, so it is never written to the command log. This is already wired up, so a new device type or command needs no logging code of its own. The rest of this section is for reading the rows and for the few cases where you do have to touch it.
 
 ### Where the database lives
 
@@ -75,6 +75,7 @@ The device registry lives in memory, so restarting the API empties the device li
 
 - Every POST is logged, including failures. A `400` or `404` still gets a row with `Success = 0` and its `Error` filled in.
 - `GET /api/devices` is deliberately not logged. Clients poll it, and the table would fill with rows saying nothing changed.
+- The internal device poll is not a command and never raises `CommandBus.CommandExecuted`, so it does not appear in `CommandEvents`.
 - Create and remove only appear in `ApiEvents`. They go through the device managers instead of the command bus.
 - Commands that change nothing are still logged, with `VersionChanged = false`. That is the reason the column exists.
 - Rows are written by a background worker, so they can appear a moment after the response. A failed write is logged to the console and never breaks the request.
@@ -107,7 +108,7 @@ Restart the API and the migration is applied. If you skip this, the column does 
 
 ### Growth
 
-Nothing prunes the tables. The poll is excluded for that reason, but a long-running instance still grows, and `ArgsJson` can be large. If it gets in the way, delete old rows:
+Nothing prunes the tables. The frontend's `GET /api/devices` poll and the internal device poll are both excluded for that reason, but a long-running instance still grows, and `ArgsJson` can be large. If it gets in the way, delete old rows:
 
 ```sql
 DELETE FROM ApiEvents WHERE datetime(OccurredAt) < datetime('now', '-7 days');
@@ -439,7 +440,7 @@ public sealed class Projector : DataFileDevice
 }
 ```
 
-**How polling works.** `DataFileDevice.Read()` returns the next line as a `DeviceReading` and wraps back to line 1 after the last one. It never throws: a missing or corrupt file gives a reading with status `Fault`, and the file is tried again on the next poll. Polling goes through the existing `CommandBus`: `DevicePoller` publishes a `PollDevicesCommand` at a fixed interval (`DevicePolling:IntervalSeconds` in `appsettings.json`, 1 second by default), which reads every subscribed `DataFileDevice` once. One faulted device does not stop the others. Each poll bumps the registry version, so the readings reach the frontend through the normal SignalR `devicesChanged` push. Each device's DTO carries `status` and `lastReading`.
+**How polling works.** `DataFileDevice.Read()` returns the next line as a `DeviceReading` and wraps back to line 1 after the last one. It never throws: a missing or corrupt file gives a reading with status `Fault`, and the file is tried again on the next poll. Polling is an internal loop, not a command: `DevicePoller` reads every subscribed `DataFileDevice` once per interval and never publishes to the `CommandBus`, so polls are not written to `CommandEvents`. It takes the same device gate as a command, so a poll cannot read a device while a command is changing it. The interval is owned by the polling loop: `DevicePoller.DefaultInterval` is 1 second, matching the one-second timestamps in the bundled data files, and there is no API setting for it. One faulted device does not stop the others. Each poll bumps the registry version, so the readings reach the frontend through the normal SignalR `devicesChanged` push. Each device's DTO carries `status` and `lastReading`.
 
 ### Tier 2: Adding commands for the device
 

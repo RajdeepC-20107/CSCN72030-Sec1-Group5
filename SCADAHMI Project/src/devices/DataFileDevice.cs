@@ -6,8 +6,9 @@ namespace SCADAHMI_Project;
 /// line of the file, and a missing or corrupt file becomes a Fault reading
 /// instead of an exception (NFR-006).
 /// <para>
-/// Devices are polled by publishing <see cref="PollDevicesCommand"/> to the
-/// <see cref="CommandBus"/>, which <see cref="DevicePoller"/> does at a fixed interval.
+/// Devices are polled by <see cref="DevicePoller"/> at a fixed interval.
+/// Polling is an internal process, not a command, so it never appears in the
+/// command log.
 /// </para>
 /// </summary>
 public abstract class DataFileDevice : Device
@@ -44,7 +45,7 @@ public abstract class DataFileDevice : Device
     /// Reads the next line of the data file. Never throws: a file problem
     /// is reported as a reading with status Fault, and the file is tried
     /// again from line 1 on the next poll.
-    /// This is called via the PollDevicesCommand.Execute() method.
+    /// This is called by <see cref="DevicePoller.PollOnce"/>.
     /// </summary>
     /// <returns>The reading for this poll.</returns>
     public DeviceReading Read()

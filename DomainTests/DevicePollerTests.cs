@@ -6,6 +6,19 @@ using SCADAHMI_Project;
 public sealed class DevicePollerTests
 {
     [TestMethod]
+    public void DefaultIntervalReplaysTheDataFilesInRealTime()
+    {
+        // Arrange
+        TimeSpan expected = TimeSpan.FromSeconds(1);
+
+        // Act
+        TimeSpan actual = DevicePoller.DefaultInterval;
+
+        // Assert
+        Assert.AreEqual(expected, actual);
+    }
+
+    [TestMethod]
     public void PollOnceReadsEveryDataFileDeviceOnce()
     {
         // Arrange
@@ -50,7 +63,7 @@ public sealed class DevicePollerTests
     }
 
     [TestMethod]
-    public void PollGoesThroughTheCommandBusAndBumpsTheVersion()
+    public void PollBumpsTheVersionWithoutRaisingACommand()
     {
         // Arrange
         string path = DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(3));
@@ -60,12 +73,12 @@ public sealed class DevicePollerTests
         int changedRaised = 0;
         registry.Changed += (_, _) => changedRaised++;
 
-        bool sawPollCommand = false;
+        bool sawCommand = false;
         void Handler(object? sender, CommandExecutedEventArgs e)
         {
-            if (ReferenceEquals(e.Registry, registry) && e.Command is PollDevicesCommand)
+            if (ReferenceEquals(e.Registry, registry))
             {
-                sawPollCommand = true;
+                sawCommand = true;
             }
         }
 
@@ -82,7 +95,7 @@ public sealed class DevicePollerTests
         }
 
         // Assert
-        Assert.IsTrue(sawPollCommand);
+        Assert.IsFalse(sawCommand);
         Assert.AreEqual(versionBefore + 1, registry.Version);
         Assert.AreEqual(1, changedRaised);
     }
