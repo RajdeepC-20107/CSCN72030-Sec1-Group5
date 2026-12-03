@@ -18,7 +18,7 @@ public sealed class DataFileDeviceManagerTests
         // Arrange
         DeviceRegistry registry = new();
         int expectedDeviceCount = 4;
-        SpeakerPosition expectedSpeakerPosition = SpeakerPosition.Surround;
+        StereoSpeaker.SpeakerPosition expectedSpeakerPosition = StereoSpeaker.SpeakerPosition.Surround;
         double expectedSpeakerMaxVolume = 70;
         double expectedTargetTemperature = 19;
         string expectedSpeakerPath = DataFilePaths.StereoSpeaker(expectedSpeakerPosition);
@@ -60,7 +60,7 @@ public sealed class DataFileDeviceManagerTests
         // Arrange
         DeviceRegistry registry = new();
         StereoSpeaker speaker = StereoSpeakerManager.CreateDevice(
-            new CreateStereoSpeakerArgs(SpeakerPosition.Surround, MaxVolume: 70), registry)!;
+            new CreateStereoSpeakerArgs(StereoSpeaker.SpeakerPosition.Surround, MaxVolume: 70), registry)!;
         Projector projector = ProjectorManager.CreateDevice(new CreateProjectorArgs(), registry)!;
         AirConditioner ac = AirConditionerManager.CreateDevice(
             new CreateAirConditionerArgs(TargetTemperature: 19), registry)!;

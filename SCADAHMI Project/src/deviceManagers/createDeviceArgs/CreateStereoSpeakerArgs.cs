@@ -7,7 +7,7 @@ namespace SCADAHMI_Project;
 /// <param name="MaxVolume">Highest volume the operator allows, in percent.</param>
 /// <param name="DataFilePath">The data file to read. Defaults to the position's bundled file.</param>
 public record CreateStereoSpeakerArgs(
-    SpeakerPosition Position,
+    StereoSpeaker.SpeakerPosition Position,
     double? MaxVolume = null,
     string? DataFilePath = null
 ) : CreateDeviceArgs;

@@ -48,7 +48,7 @@ public class DevicesController(
                     lights.Red, lights.Green, lights.Blue
                 ), registry
             ),
-            CreateStereoSpeakerPayload speaker => TryParsePosition(speaker.Position, out SpeakerPosition position)
+            CreateStereoSpeakerPayload speaker => TryParsePosition(speaker.Position, out StereoSpeaker.SpeakerPosition position)
                 ? StereoSpeakerManager.CreateDevice(
                     new CreateStereoSpeakerArgs(position, speaker.MaxVolume), registry
                 )
@@ -166,11 +166,11 @@ public class DevicesController(
     /// Parses a speaker position by name ("FrontLeft", "Center", ...).
     /// A missing position defaults to FrontLeft; numbers are rejected.
     /// </summary>
-    private static bool TryParsePosition(string? text, out SpeakerPosition position)
+    private static bool TryParsePosition(string? text, out StereoSpeaker.SpeakerPosition position)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
-            position = SpeakerPosition.FrontLeft;
+            position = StereoSpeaker.SpeakerPosition.FrontLeft;
             return true;
         }
 

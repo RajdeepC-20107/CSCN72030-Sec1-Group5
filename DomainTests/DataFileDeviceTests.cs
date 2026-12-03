@@ -102,7 +102,7 @@ public sealed class DataFileDeviceTests
             "2026-11-16T19:00:00,40.0,%,Ok",
             "garbage"
         );
-        StereoSpeaker speaker = new(SpeakerPosition.Center, path);
+        StereoSpeaker speaker = new(StereoSpeaker.SpeakerPosition.Center, path);
 
         // Act
         DeviceReading reading = speaker.Read();
@@ -250,10 +250,10 @@ public sealed class DataFileDeviceTests
             new Projector(),
             new AirConditioner(),
             new MotionSensor(),
-            new StereoSpeaker(SpeakerPosition.FrontLeft),
-            new StereoSpeaker(SpeakerPosition.Center),
-            new StereoSpeaker(SpeakerPosition.Surround),
-            new StereoSpeaker(SpeakerPosition.Rear),
+            new StereoSpeaker(StereoSpeaker.SpeakerPosition.FrontLeft),
+            new StereoSpeaker(StereoSpeaker.SpeakerPosition.Center),
+            new StereoSpeaker(StereoSpeaker.SpeakerPosition.Surround),
+            new StereoSpeaker(StereoSpeaker.SpeakerPosition.Rear),
         ];
         List<(DataFileDevice Device, DeviceReading Reading)> readings = [];
 

@@ -1,5 +1,8 @@
 namespace SCADAHMI_Project;
 
+// The method below is also named StereoSpeaker, so alias the nested type.
+using SpeakerPosition = SCADAHMI_Project.StereoSpeaker.SpeakerPosition;
+
 /// <summary>
 /// Locations of the bundled simulated data files. The files live in
 /// <c>SCADAHMI Project/data</c> and are copied next to the build output.

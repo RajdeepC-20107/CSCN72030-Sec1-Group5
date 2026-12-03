@@ -6,6 +6,17 @@ namespace SCADAHMI_Project;
 /// </summary>
 public sealed class StereoSpeaker : DataFileDevice
 {
+    /// <summary>
+    /// The speaker groups in the theatre. Each group has its own data file.
+    /// </summary>
+    public enum SpeakerPosition
+    {
+        FrontLeft,
+        Center,
+        Surround,
+        Rear
+    }
+
     /// <summary>Parameterized constructor for a StereoSpeaker object.</summary>
     /// <param name="position">The speaker group this speaker belongs to.</param>
     /// <param name="dataFilePath">

@@ -14,7 +14,7 @@ public sealed class StereoSpeakerTests
     /// </summary>
     private static StereoSpeaker NewSpeaker(
         DeviceRegistry registry,
-        SpeakerPosition position = SpeakerPosition.FrontLeft,
+        StereoSpeaker.SpeakerPosition position = StereoSpeaker.SpeakerPosition.FrontLeft,
         double? maxVolume = null,
         string? path = null) =>
         StereoSpeakerManager.CreateDevice(
@@ -230,8 +230,8 @@ public sealed class StereoSpeakerTests
         double expectedChangedMaxVolume = newMaxVolume;
         double expectedUntouchedMaxVolume = 100;
         DeviceRegistry registry = new();
-        StereoSpeaker left = NewSpeaker(registry, SpeakerPosition.FrontLeft);
-        StereoSpeaker rear = NewSpeaker(registry, SpeakerPosition.Rear);
+        StereoSpeaker left = NewSpeaker(registry, StereoSpeaker.SpeakerPosition.FrontLeft);
+        StereoSpeaker rear = NewSpeaker(registry, StereoSpeaker.SpeakerPosition.Rear);
 
         // Act
         StereoSpeakerManager.SetMaxVolume([(left, newMaxVolume)], registry);
