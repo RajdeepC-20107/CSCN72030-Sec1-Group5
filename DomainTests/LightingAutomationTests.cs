@@ -47,7 +47,7 @@ public sealed class LightingAutomationTests
     {
         // Arrange
         double initialBrightness = 60;
-        double expectedBrightness = LightingAutomation.DimLevel;
+        double expectedBrightness = LightingAutomation.DIM_LEVEL;
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
         LightsManager.SetBrightness([(lights, initialBrightness)], registry);
@@ -88,7 +88,7 @@ public sealed class LightingAutomationTests
     /// leave them where they are.
     /// </summary>
     [TestMethod]
-    public void LightsAlreadyDimmerThanTheDimLevelStayWhereTheyAre()
+    public void LightsAlreadyDimmerThanTheDIM_LEVELStayWhereTheyAre()
     {
         // Arrange
         double initialBrightness = 8;
@@ -111,7 +111,7 @@ public sealed class LightingAutomationTests
     public void EveryLightDimsWhenTheShowStarts()
     {
         // Arrange
-        double expectedBrightness = LightingAutomation.DimLevel;
+        double expectedBrightness = LightingAutomation.DIM_LEVEL;
         DeviceRegistry registry = new();
         Lights first = NewLights(registry);
         Lights second = NewLights(registry);
@@ -175,7 +175,7 @@ public sealed class LightingAutomationTests
     public void MovementDuringTheShowRaisesTheLights()
     {
         // Arrange
-        double expectedMotionLevel = LightingAutomation.MotionLevel;
+        double expectedMOTION_LEVEL = LightingAutomation.MOTION_LEVEL;
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
         NewSensor(registry, 0, 1, 1);
@@ -187,7 +187,7 @@ public sealed class LightingAutomationTests
         Poll(registry, automation);
 
         // Assert
-        Assert.AreEqual(expectedMotionLevel, lights.TargetBrightness);
+        Assert.AreEqual(expectedMOTION_LEVEL, lights.TargetBrightness);
     }
 
     /// <summary>
@@ -198,7 +198,7 @@ public sealed class LightingAutomationTests
     public void NoMovementLeavesTheLightsDimmed()
     {
         // Arrange
-        double expectedBrightness = LightingAutomation.DimLevel;
+        double expectedBrightness = LightingAutomation.DIM_LEVEL;
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
         NewSensor(registry, 3, 3, 3);
@@ -246,8 +246,8 @@ public sealed class LightingAutomationTests
     public void MovementFromBeforeTheShowDoesNotCountAsMovementDuringIt()
     {
         // Arrange
-        double expectedDimLevel = LightingAutomation.DimLevel;
-        double expectedMotionLevel = LightingAutomation.MotionLevel;
+        double expectedDIM_LEVEL = LightingAutomation.DIM_LEVEL;
+        double expectedMOTION_LEVEL = LightingAutomation.MOTION_LEVEL;
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
         NewSensor(registry, 0, 1, 1, 3);
@@ -263,8 +263,8 @@ public sealed class LightingAutomationTests
         double brightnessAfterMovement = lights.TargetBrightness;
 
         // Assert
-        Assert.AreEqual(expectedDimLevel, brightnessAfterStart);
-        Assert.AreEqual(expectedMotionLevel, brightnessAfterMovement);
+        Assert.AreEqual(expectedDIM_LEVEL, brightnessAfterStart);
+        Assert.AreEqual(expectedMOTION_LEVEL, brightnessAfterMovement);
     }
 
     /// <summary>
@@ -296,7 +296,7 @@ public sealed class LightingAutomationTests
     /// level should not lower them.
     /// </summary>
     [TestMethod]
-    public void LightsAlreadyBrighterThanTheMotionLevelAreNotLowered()
+    public void LightsAlreadyBrighterThanTheMOTION_LEVELAreNotLowered()
     {
         // Arrange
         double handSetBrightness = 85;
@@ -323,7 +323,7 @@ public sealed class LightingAutomationTests
     public void ObservingWithNoSensorsDoesNothing()
     {
         // Arrange
-        double expectedBrightness = LightingAutomation.DimLevel;
+        double expectedBrightness = LightingAutomation.DIM_LEVEL;
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
         LightingAutomation automation = new(registry);
@@ -349,7 +349,7 @@ public sealed class LightingAutomationTests
     {
         // Arrange
         double handSetBrightness = 40; //Used in assert
-        double expectedMotionLevel = LightingAutomation.MotionLevel;
+        double expectedMOTION_LEVEL = LightingAutomation.MOTION_LEVEL;
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
         NewSensor(registry, 0, 0, 0, 1);
@@ -367,7 +367,7 @@ public sealed class LightingAutomationTests
 
         // Assert
         Assert.AreEqual(handSetBrightness, brightnessAfterNoMovement);
-        Assert.AreEqual(expectedMotionLevel, brightnessAfterMovement);
+        Assert.AreEqual(expectedMOTION_LEVEL, brightnessAfterMovement);
     }
 
     // Ending the show
@@ -380,7 +380,7 @@ public sealed class LightingAutomationTests
     {
         // Arrange
         double initialBrightness = 60;
-        double expectedDimLevel = LightingAutomation.DimLevel;
+        double expectedDIM_LEVEL = LightingAutomation.DIM_LEVEL;
         double expectedRestoredBrightness = initialBrightness;
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
@@ -393,7 +393,7 @@ public sealed class LightingAutomationTests
         automation.EndShow();
 
         // Assert
-        Assert.AreEqual(expectedDimLevel, brightnessDuringShow);
+        Assert.AreEqual(expectedDIM_LEVEL, brightnessDuringShow);
         Assert.AreEqual(expectedRestoredBrightness, lights.TargetBrightness);
     }
 
@@ -406,7 +406,7 @@ public sealed class LightingAutomationTests
     {
         // Arrange
         double initialBrightness = 30;
-        double expectedMotionLevel = LightingAutomation.MotionLevel;
+        double expectedMOTION_LEVEL = LightingAutomation.MOTION_LEVEL;
         double expectedRestoredBrightness = initialBrightness;
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
@@ -422,7 +422,7 @@ public sealed class LightingAutomationTests
         automation.EndShow();
 
         // Assert
-        Assert.AreEqual(expectedMotionLevel, brightnessDuringShow);
+        Assert.AreEqual(expectedMOTION_LEVEL, brightnessDuringShow);
         Assert.AreEqual(expectedRestoredBrightness, lights.TargetBrightness);
     }
 
@@ -456,7 +456,7 @@ public sealed class LightingAutomationTests
     /// leave them unchanged and keep the version.
     /// </summary>
     [TestMethod]
-    public void EndingTheShowKeepsALevelThatWasAlreadyDimmerThanTheDimLevel()
+    public void EndingTheShowKeepsALevelThatWasAlreadyDimmerThanTheDIM_LEVEL()
     {
         // Arrange
         double initialBrightness = 8;

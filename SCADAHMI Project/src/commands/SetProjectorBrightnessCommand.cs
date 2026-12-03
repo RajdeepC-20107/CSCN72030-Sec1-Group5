@@ -22,8 +22,8 @@ public sealed class SetProjectorBrightnessCommand
             if(!projectors.TryGetValue(projector.Guid, out Projector? subscribed)
                 || !subscribed.PowerOn
                 || !double.IsFinite(brightness)
-                || brightness < Projector.MinBrightness
-                || brightness > Projector.MaxBrightness)
+                || brightness < Projector.MIN_BRIGHTNESS
+                || brightness > Projector.MAX_BRIGHTNESS)
             {
                 continue;
             }

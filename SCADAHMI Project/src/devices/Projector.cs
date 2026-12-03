@@ -31,12 +31,12 @@ public sealed class Projector : DataFileDevice
     public double TargetBrightness
     {
         get;
-        set => field = Math.Clamp(value, MinBrightness, MaxBrightness);
+        set => field = Math.Clamp(value, MIN_BRIGHTNESS, MAX_BRIGHTNESS);
     } = 80;
 
-    public const double MinBrightness = 0;
+    public const double MIN_BRIGHTNESS = 0;
 
-    public const double MaxBrightness = 100;
+    public const double MAX_BRIGHTNESS = 100;
 
     /// <summary>
     /// Lens focus (0-100).

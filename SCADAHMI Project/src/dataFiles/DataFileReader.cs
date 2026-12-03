@@ -24,7 +24,7 @@ namespace SCADAHMI_Project;
 /// </summary>
 public sealed class DataFileReader
 {
-    private const int FieldCount = 4;
+    private const int FIELD_COUNT = 4;
 
     private List<Sample>? samples;
     private int nextIndex;
@@ -115,9 +115,9 @@ public sealed class DataFileReader
     {
         string[] fields = line.Split(',');
 
-        if (fields.Length != FieldCount)
+        if (fields.Length != FIELD_COUNT)
         {
-            throw Corrupt(path, lineNumber, $"expected {FieldCount} fields but found {fields.Length}");
+            throw Corrupt(path, lineNumber, $"expected {FIELD_COUNT} fields but found {fields.Length}");
         }
 
         if (!DateTime.TryParse(

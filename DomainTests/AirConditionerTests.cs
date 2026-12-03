@@ -73,8 +73,8 @@ public sealed class AirConditionerTests
     public void TargetTemperatureAtTheEdgesIsAccepted()
     {
         // Arrange
-        double expectedMinimum = AirConditioner.MinTargetTemperature;
-        double expectedMaximum = AirConditioner.MaxTargetTemperature;
+        double expectedMinimum = AirConditioner.MIN_TARGET_TEMPERATURE;
+        double expectedMaximum = AirConditioner.MAX_TARGET_TEMPERATURE;
         DeviceRegistry registry = new();
         AirConditioner ac = NewAirConditioner(registry);
 

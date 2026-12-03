@@ -24,12 +24,12 @@ public sealed class AirConditioner : DataFileDevice
     /// <summary>
     /// The lowest target temperature the app may set, in degrees Celsius.
     /// </summary>
-    public const double MinTargetTemperature = 16;
+    public const double MIN_TARGET_TEMPERATURE = 16;
 
     /// <summary>
     /// The highest target temperature the app may set, in degrees Celsius.
     /// </summary>
-    public const double MaxTargetTemperature = 30;
+    public const double MAX_TARGET_TEMPERATURE = 30;
 
     public double TargetTemperature { get; set; } = 21;
 

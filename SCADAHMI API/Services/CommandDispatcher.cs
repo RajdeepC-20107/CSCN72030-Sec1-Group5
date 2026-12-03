@@ -385,14 +385,14 @@ public sealed class CommandDispatcher(DeviceRegistry registry)
         double target = request.Payload.TargetTemperature;
 
         if (!double.IsFinite(target)
-            || target < AirConditioner.MinTargetTemperature
-            || target > AirConditioner.MaxTargetTemperature)
+            || target < AirConditioner.MIN_TARGET_TEMPERATURE
+            || target > AirConditioner.MAX_TARGET_TEMPERATURE)
         {
             return new ApiResponse(
                 requestId,
                 false,
-                Error: $"The target must be from {AirConditioner.MinTargetTemperature} "
-                    + $"to {AirConditioner.MaxTargetTemperature} C.");
+                Error: $"The target must be from {AirConditioner.MIN_TARGET_TEMPERATURE} "
+                    + $"to {AirConditioner.MAX_TARGET_TEMPERATURE} C.");
         }
 
         try

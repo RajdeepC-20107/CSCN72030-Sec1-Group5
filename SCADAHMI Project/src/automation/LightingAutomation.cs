@@ -23,12 +23,12 @@ public sealed class LightingAutomation
     /// <summary>
     /// The level the lights are dimmed to when the show starts, in percent.
     /// </summary>
-    public const double DimLevel = 15;
+    public const double DIM_LEVEL = 15;
 
     /// <summary>
     /// The level the lights rise to when someone moves during the show, in percent.
     /// </summary>
-    public const double MotionLevel = 60;
+    public const double MOTION_LEVEL = 60;
 
     private readonly DeviceRegistry registry;
     private readonly Lock gate = new();
@@ -56,7 +56,7 @@ public sealed class LightingAutomation
     }
 
     /// <summary>
-    /// Starts the show and dims the lights to <see cref="DimLevel"/>.
+    /// Starts the show and dims the lights to <see cref="DIM_LEVEL"/>.
     /// A light that is already dimmer is left as it is.
     /// Starting a show that is already playing does nothing.
     /// </summary>
@@ -81,7 +81,7 @@ public sealed class LightingAutomation
                 levels[light.Guid] = (light.TargetBrightness, light.TargetBrightness);
             }
 
-            SetLights(lights, level => Math.Min(level, DimLevel));
+            SetLights(lights, level => Math.Min(level, DIM_LEVEL));
             RecordAutomaticLevels(lights, previous: null);
             return true;
         }
@@ -123,7 +123,7 @@ public sealed class LightingAutomation
 
     /// <summary>
     /// Looks at the seat sensors. When the occupied seats changed while the
-    /// show plays, the lights rise to <see cref="MotionLevel"/>. A light that
+    /// show plays, the lights rise to <see cref="MOTION_LEVEL"/>. A light that
     /// is already brighter is left as it is.
     /// </summary>
     /// <returns>True when the lights were raised.</returns>
@@ -143,7 +143,7 @@ public sealed class LightingAutomation
             IReadOnlyList<Lights> lights = registry.GetDevicesOfType<Lights>();
             Dictionary<Guid, double> previous = lights.ToDictionary(l => l.Guid, l => l.TargetBrightness);
 
-            SetLights(lights, level => Math.Max(level, MotionLevel));
+            SetLights(lights, level => Math.Max(level, MOTION_LEVEL));
             RecordAutomaticLevels(lights, previous);
             return true;
         }

@@ -20,8 +20,8 @@ public sealed class SetAirConditionerTargetCommand
         {
             if(!conditioners.TryGetValue(conditioner.Guid, out AirConditioner? subscribed)
                 || !double.IsFinite(target)
-                || target < AirConditioner.MinTargetTemperature
-                || target > AirConditioner.MaxTargetTemperature)
+                || target < AirConditioner.MIN_TARGET_TEMPERATURE
+                || target > AirConditioner.MAX_TARGET_TEMPERATURE)
             {
                 continue;
             }
