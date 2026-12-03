@@ -109,13 +109,6 @@ DeviceStateNotifier notifier = app.Services.GetRequiredService<DeviceStateNotifi
 DeviceRegistry deviceRegistry = app.Services.GetRequiredService<DeviceRegistry>();
 deviceRegistry.Changed += (_, version) => _ = notifier.PublishAsync(deviceRegistry, version);
 
-// The interrupt state depends on the device statuses and on the settings, so
-// it is re-checked after either one changes and pushed only when it differs.
-InterruptNotifier interruptNotifier = app.Services.GetRequiredService<InterruptNotifier>();
-InterruptHandler interruptHandler = app.Services.GetRequiredService<InterruptHandler>();
-deviceRegistry.Changed += (_, _) => _ = interruptNotifier.PublishIfChangedAsync();
-interruptHandler.SettingsChanged += (_, _) => _ = interruptNotifier.PublishIfChangedAsync();
-
 // Data-file devices are polled at a fixed interval owned by the domain.
 // Polling is an internal process, not a command: it does not go through the
 // CommandBus and is never written to the command log.

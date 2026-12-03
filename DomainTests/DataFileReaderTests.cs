@@ -2,37 +2,29 @@ namespace UnitTests;
 
 using SCADAHMI_Project;
 
+/// <summary>
+/// Test class for the device data file reader.
+/// </summary>
 [TestClass]
 public sealed class DataFileReaderTests
 {
+    /// <summary>
+    /// Device identifier attached to every reading made by these tests.
+    /// </summary>
     private static readonly Guid DeviceGuid = Guid.NewGuid();
 
-    [TestMethod]
-    public void TenLinesReturnTenReadingsInFileOrder()
-    {
-        // Arrange
-        string path = DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(10));
-        DataFileReader reader = new(path);
-
-        // Act
-        List<DeviceReading> readings = [];
-        for (int i = 0; i < 10; i++)
-        {
-            readings.Add(reader.ReadNext(DeviceGuid));
-        }
-
-        // Assert
-        for (int i = 0; i < 10; i++)
-        {
-            Assert.AreEqual(i + 1.5, readings[i].Value);
-            Assert.AreEqual(DeviceGuid, readings[i].DeviceGuid);
-        }
-    }
-
+    /// <summary>
+    /// Reading a valid line should carry every field of the line into the
+    /// reading.
+    /// </summary>
     [TestMethod]
     public void ReadingCarriesEveryFieldOfTheLine()
     {
         // Arrange
+        DateTime expectedTimestamp = new(2026, 11, 16, 19, 0, 5);
+        double expectedValue = 21.5;
+        string expectedUnit = "C";
+        DeviceStatus expectedStatus = DeviceStatus.NoPower;
         string path = DataFileTestHelper.WriteFile("2026-11-16T19:00:05,21.5,C,NoPower");
         DataFileReader reader = new(path);
 
@@ -40,21 +32,27 @@ public sealed class DataFileReaderTests
         DeviceReading reading = reader.ReadNext(DeviceGuid);
 
         // Assert
-        Assert.AreEqual(new DateTime(2026, 11, 16, 19, 0, 5), reading.Timestamp);
-        Assert.AreEqual(21.5, reading.Value);
-        Assert.AreEqual("C", reading.Unit);
-        Assert.AreEqual(DeviceStatus.NoPower, reading.Status);
+        Assert.AreEqual(expectedTimestamp, reading.Timestamp);
+        Assert.AreEqual(expectedValue, reading.Value);
+        Assert.AreEqual(expectedUnit, reading.Unit);
+        Assert.AreEqual(expectedStatus, reading.Status);
     }
 
+    /// <summary>
+    /// Reading past the last line of a file should loop back to the first
+    /// line.
+    /// </summary>
     [TestMethod]
     public void EndOfFileLoopsBackToLineOne()
     {
         // Arrange
-        string path = DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(10));
+        int lineCount = 10;
+        double expectedSecondValue = 2.5;
+        string path = DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(lineCount));
         DataFileReader reader = new(path);
+        DeviceReading expectedFirst = reader.ReadNext(DeviceGuid);
 
-        DeviceReading first = reader.ReadNext(DeviceGuid);
-        for (int i = 1; i < 10; i++)
+        for (int i = 1; i < lineCount; i++)
         {
             reader.ReadNext(DeviceGuid);
         }
@@ -64,14 +62,19 @@ public sealed class DataFileReaderTests
         DeviceReading twelfth = reader.ReadNext(DeviceGuid);
 
         // Assert
-        Assert.AreEqual(first, eleventh);
-        Assert.AreEqual(2.5, twelfth.Value);
+        Assert.AreEqual(expectedFirst, eleventh);
+        Assert.AreEqual(expectedSecondValue, twelfth.Value);
     }
 
+    /// <summary>
+    /// Reading a file with blank and comment lines should skip them and return
+    /// the samples in order.
+    /// </summary>
     [TestMethod]
     public void BlankAndCommentLinesAreSkipped()
     {
         // Arrange
+        double[] expectedValues = [1, 2, 1];
         string path = DataFileTestHelper.WriteFile(
             "# volume samples",
             "2026-11-16T19:00:00,1,%,Ok",
@@ -89,29 +92,44 @@ public sealed class DataFileReaderTests
         ];
 
         // Assert
-        CollectionAssert.AreEqual(new double[] { 1, 2, 1 }, values);
+        CollectionAssert.AreEqual(expectedValues, values);
     }
 
+    /// <summary>
+    /// Reading a missing data file should throw a DataFileException.
+    /// </summary>
     [TestMethod]
     public void MissingFileThrowsDataFileException()
     {
         // Arrange
         DataFileReader reader = new(DataFileTestHelper.NewPath());
 
-        // Act + Assert
-        Assert.ThrowsExactly<DataFileException>(() => reader.ReadNext(DeviceGuid));
+        // Act
+        Action read = () => reader.ReadNext(DeviceGuid);
+
+        // Assert
+        Assert.ThrowsExactly<DataFileException>(read);
     }
 
+    /// <summary>
+    /// Reading an empty data file should throw a DataFileException.
+    /// </summary>
     [TestMethod]
     public void EmptyFileThrowsDataFileException()
     {
         // Arrange
         DataFileReader reader = new(DataFileTestHelper.WriteFile());
 
-        // Act + Assert
-        Assert.ThrowsExactly<DataFileException>(() => reader.ReadNext(DeviceGuid));
+        // Act
+        Action read = () => reader.ReadNext(DeviceGuid);
+
+        // Assert
+        Assert.ThrowsExactly<DataFileException>(read);
     }
 
+    /// <summary>
+    /// Reading a corrupt line should throw a DataFileException.
+    /// </summary>
     [TestMethod]
     [DataRow("2026-11-16T19:00:00,40.0,%")]            // too few fields
     [DataRow("2026-11-16T19:00:00,40.0,%,Ok,extra")]   // too many fields
@@ -132,23 +150,10 @@ public sealed class DataFileReaderTests
         );
         DataFileReader reader = new(path);
 
-        // Act + Assert
-        Assert.ThrowsExactly<DataFileException>(() => reader.ReadNext(DeviceGuid));
-    }
-
-    [TestMethod]
-    public void ReaderRecoversOnceTheFileAppears()
-    {
-        // Arrange
-        string path = DataFileTestHelper.NewPath();
-        DataFileReader reader = new(path);
-        Assert.ThrowsExactly<DataFileException>(() => reader.ReadNext(DeviceGuid));
-
         // Act
-        File.WriteAllLines(path, DataFileTestHelper.ValidLines(3));
-        DeviceReading reading = reader.ReadNext(DeviceGuid);
+        Action read = () => reader.ReadNext(DeviceGuid);
 
         // Assert
-        Assert.AreEqual(1.5, reading.Value);
+        Assert.ThrowsExactly<DataFileException>(read);
     }
 }

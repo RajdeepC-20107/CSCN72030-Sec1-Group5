@@ -32,7 +32,7 @@ public sealed class DataFileReader
     /// <summary>
     /// Creates a reader over a data file. The file is not opened until the first read.
     /// </summary>
-    /// <param name="filePath"></param>
+    /// <param name="filePath">Path of the data file to read.</param>
     public DataFileReader(string filePath)
     {
         FilePath = filePath;
@@ -47,7 +47,7 @@ public sealed class DataFileReader
     /// Returns the next sample in file order as a DeviceReading for the
     /// given device, wrapping to line 1 after the last line.
     /// </summary>
-    /// <param name="deviceGuid"></param>
+    /// <param name="deviceGuid">The device the reading is reported for.</param>
     /// <returns>The next reading in the file.</returns>
     /// <exception cref="DataFileException">
     /// The file is missing, unreadable, empty or corrupt. The file is loaded

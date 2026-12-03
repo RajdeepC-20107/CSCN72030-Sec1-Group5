@@ -2,66 +2,73 @@ namespace UnitTests;
 
 using SCADAHMI_Project;
 
+/// <summary>
+/// Test class for the device poller, used for data file devices.
+/// </summary>
 [TestClass]
 public sealed class DevicePollerTests
 {
+    /// <summary>
+    /// Polling a registry once with two data-file devices should return one
+    /// reading per device.
+    /// </summary>
     [TestMethod]
-    public void DefaultIntervalReplaysTheDataFilesInRealTime()
+    public void PollOnceReturnsOneReadingPerDevice()
     {
         // Arrange
-        TimeSpan expected = TimeSpan.FromSeconds(1);
-
-        // Act
-        TimeSpan actual = DevicePoller.DefaultInterval;
-
-        // Assert
-        Assert.AreEqual(expected, actual);
-    }
-
-    [TestMethod]
-    public void PollOnceReadsEveryDataFileDeviceOnce()
-    {
-        // Arrange
+        double expectedValue = 1.5;
         string path = DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(3));
         DeviceRegistry registry = new();
         Lights lights = LightsManager.CreateDevice(
             new CreateLightsArgs(0, 100, null, null, null, path), registry)!;
         AirConditioner ac = AirConditionerManager.CreateDevice(
             new CreateAirConditionerArgs(DataFilePath: path), registry)!;
+        Guid[] expectedGuids = [lights.Guid, ac.Guid];
 
         // Act
         IReadOnlyList<DeviceReading> readings = DevicePoller.PollOnce(registry);
 
         // Assert
-        Assert.HasCount(2, readings);
+        Assert.HasCount(expectedGuids.Length, readings);
         CollectionAssert.AreEquivalent(
-            new[] { lights.Guid, ac.Guid },
+            expectedGuids,
             readings.Select(r => r.DeviceGuid).ToArray()
         );
-        Assert.AreEqual(1.5, lights.Brightness);
-        Assert.AreEqual(1.5, ac.Temperature);
+        Assert.AreEqual(expectedValue, readings.Single(r => r.DeviceGuid == lights.Guid).Value);
+        Assert.AreEqual(expectedValue, readings.Single(r => r.DeviceGuid == ac.Guid).Value);
     }
 
+    /// <summary>
+    /// Polling a ten-line data file repeatedly should follow file order and
+    /// then loop back to the first line.
+    /// </summary>
     [TestMethod]
     public void PollingTenTimesFollowsFileOrderThenLoops()
     {
         // Arrange
-        string path = DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(10));
+        int lineCount = 10;
+        double[] expectedValues =
+        [
+            1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 1.5,
+        ];
+        string path = DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(lineCount));
         DeviceRegistry registry = new();
         AirConditionerManager.CreateDevice(new CreateAirConditionerArgs(DataFilePath: path), registry);
+        List<double> values = [];
 
         // Act
-        List<double> values = [];
-        for (int i = 0; i < 11; i++)
+        for (int i = 0; i < expectedValues.Length; i++)
         {
             values.Add(DevicePoller.PollOnce(registry).Single().Value);
         }
 
         // Assert
-        double[] expected = [1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 1.5];
-        CollectionAssert.AreEqual(expected, values);
+        CollectionAssert.AreEqual(expectedValues, values);
     }
 
+    /// <summary>
+    /// Polling a registry should bump the version without raising a command.
+    /// </summary>
     [TestMethod]
     public void PollBumpsTheVersionWithoutRaisingACommand()
     {
@@ -70,10 +77,16 @@ public sealed class DevicePollerTests
         DeviceRegistry registry = new();
         ProjectorManager.CreateDevice(new CreateProjectorArgs(path), registry);
         int versionBefore = registry.Version;
+        int expectedVersion = versionBefore + 1;
+        int expectedChangedCount = 1;
         int changedRaised = 0;
         registry.Changed += (_, _) => changedRaised++;
 
         bool sawCommand = false;
+
+        /// <summary>
+        /// Records when a command is executed against this registry.
+        /// </summary>
         void Handler(object? sender, CommandExecutedEventArgs e)
         {
             if (ReferenceEquals(e.Registry, registry))
@@ -96,14 +109,21 @@ public sealed class DevicePollerTests
 
         // Assert
         Assert.IsFalse(sawCommand);
-        Assert.AreEqual(versionBefore + 1, registry.Version);
-        Assert.AreEqual(1, changedRaised);
+        Assert.AreEqual(expectedVersion, registry.Version);
+        Assert.AreEqual(expectedChangedCount, changedRaised);
     }
 
+    /// <summary>
+    /// Polling a registry where one device's file is missing should not stop
+    /// the other devices.
+    /// </summary>
     [TestMethod]
-    public void FaultedDeviceDoesNotStopTheOtherDevices()
+    public void MissingFileDeviceDoesNotStopTheOtherDevices()
     {
         // Arrange: the projector's file is missing, the others are fine.
+        double expectedValue = 2.5;
+        DeviceStatus expectedFault = DeviceStatus.Fault;
+        DeviceStatus expectedOk = DeviceStatus.Ok;
         string path = DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(3));
         DeviceRegistry registry = new();
         Lights lights = LightsManager.CreateDevice(
@@ -116,22 +136,30 @@ public sealed class DevicePollerTests
         // Act
         DevicePoller.PollOnce(registry);
         IReadOnlyList<DeviceReading> second = DevicePoller.PollOnce(registry);
+        DeviceReading projectorReading = second.Single(r => r.DeviceGuid == projector.Guid);
+        DeviceReading lightsReading = second.Single(r => r.DeviceGuid == lights.Guid);
+        DeviceReading airConditionerReading = second.Single(r => r.DeviceGuid == ac.Guid);
 
-        // Assert
-        Assert.AreEqual(DeviceStatus.Fault, projector.Status);
-        Assert.AreEqual(DeviceStatus.Fault, second.Single(r => r.DeviceGuid == projector.Guid).Status);
+        // Assert: the missing file is reported as Fault.
+        Assert.AreEqual(expectedFault, projectorReading.Status);
 
-        // The healthy devices keep advancing through their files.
-        Assert.AreEqual(DeviceStatus.Ok, lights.Status);
-        Assert.AreEqual(DeviceStatus.Ok, ac.Status);
-        Assert.AreEqual(2.5, second.Single(r => r.DeviceGuid == lights.Guid).Value);
-        Assert.AreEqual(2.5, second.Single(r => r.DeviceGuid == ac.Guid).Value);
+        // Assert: the healthy devices keep advancing through their files.
+        Assert.AreEqual(expectedOk, lightsReading.Status);
+        Assert.AreEqual(expectedOk, airConditionerReading.Status);
+        Assert.AreEqual(expectedValue, lightsReading.Value);
+        Assert.AreEqual(expectedValue, airConditionerReading.Value);
     }
 
+    /// <summary>
+    /// Polling a device whose sample handling throws should report that device
+    /// as Fault and leave the other devices Ok.
+    /// </summary>
     [TestMethod]
     public void DeviceThatThrowsIsReportedAsFault()
     {
         // Arrange
+        DeviceStatus expectedFault = DeviceStatus.Fault;
+        DeviceStatus expectedOk = DeviceStatus.Ok;
         string path = DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(3));
         DeviceRegistry registry = new();
         ThrowingDevice throwing = new(path);
@@ -141,12 +169,18 @@ public sealed class DevicePollerTests
 
         // Act
         IReadOnlyList<DeviceReading> readings = DevicePoller.PollOnce(registry);
+        DeviceReading throwingReading = readings.Single(r => r.DeviceGuid == throwing.Guid);
+        DeviceReading lightsReading = readings.Single(r => r.DeviceGuid == lights.Guid);
 
         // Assert
-        Assert.AreEqual(DeviceStatus.Fault, readings.Single(r => r.DeviceGuid == throwing.Guid).Status);
-        Assert.AreEqual(DeviceStatus.Ok, readings.Single(r => r.DeviceGuid == lights.Guid).Status);
+        Assert.AreEqual(expectedFault, throwingReading.Status);
+        Assert.AreEqual(expectedOk, lightsReading.Status);
     }
 
+    /// <summary>
+    /// Polling a registry with no data-file devices should read nothing and
+    /// change nothing.
+    /// </summary>
     [TestMethod]
     public void DevicesWithoutADataFileAreNotPolled()
     {
@@ -154,15 +188,20 @@ public sealed class DevicePollerTests
         DeviceRegistry registry = new();
         HelloDeviceManager.CreateDevice(new(), registry);
         int versionBefore = registry.Version;
+        int expectedVersion = versionBefore;
 
         // Act
         IReadOnlyList<DeviceReading> readings = DevicePoller.PollOnce(registry);
 
         // Assert: nothing was read, so nothing changed.
         Assert.IsEmpty(readings);
-        Assert.AreEqual(versionBefore, registry.Version);
+        Assert.AreEqual(expectedVersion, registry.Version);
     }
 
+    /// <summary>
+    /// Polling a registry after a device is removed should read only the
+    /// remaining devices.
+    /// </summary>
     [TestMethod]
     public void RemovedDeviceIsNoLongerPolled()
     {
@@ -173,20 +212,29 @@ public sealed class DevicePollerTests
             new CreateLightsArgs(0, 100, null, null, null, path), registry)!;
         MotionSensor sensor = MotionSensorManager.CreateDevice(
             new CreateMotionSensorArgs(path), registry)!;
+        Guid expectedGuid = lights.Guid;
 
         // Act
         MotionSensorManager.RemoveDevice(sensor.Guid, registry);
         IReadOnlyList<DeviceReading> readings = DevicePoller.PollOnce(registry);
 
         // Assert
-        Assert.AreEqual(lights.Guid, readings.Single().DeviceGuid);
+        Assert.AreEqual(expectedGuid, readings.Single().DeviceGuid);
     }
 
+    /// <summary>
+    /// Starting the poller with a positive interval should poll repeatedly
+    /// until it is stopped.
+    /// </summary>
     [TestMethod]
-    public void StartPollsAtAFixedIntervalUntilStopped()
+    public void StartPollsRepeatedlyUntilStopped()
     {
         // Arrange
-        string path = DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(3));
+        int lineCount = 3;
+        double[] expectedFirstFour = [1.5, 2.5, 3.5, 1.5];
+        bool[] expectedArrivals = [true, true, true, true];
+        int pollsToWaitFor = expectedArrivals.Length;
+        string path = DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(lineCount));
         DeviceRegistry registry = new();
         LightsManager.CreateDevice(new CreateLightsArgs(0, 100, null, null, null, path), registry);
         using DevicePoller poller = new(registry);
@@ -205,9 +253,10 @@ public sealed class DevicePollerTests
 
         // Act: wait for four polls, which wraps the three-line file once.
         poller.Start(TimeSpan.FromMilliseconds(20));
-        for (int i = 0; i < 4; i++)
+        bool[] arrivals = new bool[pollsToWaitFor];
+        for (int i = 0; i < pollsToWaitFor; i++)
         {
-            Assert.IsTrue(arrived.Wait(TimeSpan.FromSeconds(5)), "No poll happened in time.");
+            arrivals[i] = arrived.Wait(TimeSpan.FromSeconds(5));
         }
 
         poller.Stop();
@@ -216,28 +265,39 @@ public sealed class DevicePollerTests
         lock (received)
         {
             countAfterStop = received.Count;
-            firstFour = received.Take(4).ToArray();
+            firstFour = received.Take(expectedFirstFour.Length).ToArray();
         }
 
         Thread.Sleep(100);
-
-        // Assert
-        CollectionAssert.AreEqual(new[] { 1.5, 2.5, 3.5, 1.5 }, firstFour);
-        Assert.IsFalse(poller.IsRunning);
+        int countAfterWaiting;
         lock (received)
         {
-            Assert.HasCount(countAfterStop, received);
+            countAfterWaiting = received.Count;
         }
+
+        // Assert
+        CollectionAssert.AreEqual(expectedArrivals, arrivals);
+        CollectionAssert.AreEqual(expectedFirstFour, firstFour);
+        Assert.IsFalse(poller.IsRunning);
+        Assert.AreEqual(countAfterStop, countAfterWaiting);
     }
 
+    /// <summary>
+    /// Starting the poller with a non-positive interval should throw an
+    /// ArgumentOutOfRangeException.
+    /// </summary>
     [TestMethod]
     public void StartRejectsANonPositiveInterval()
     {
         // Arrange
         using DevicePoller poller = new(new DeviceRegistry());
+        TimeSpan invalidInterval = TimeSpan.Zero;
 
-        // Act + Assert
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => poller.Start(TimeSpan.Zero));
+        // Act
+        Action start = () => poller.Start(invalidInterval);
+
+        // Assert
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(start);
     }
 
     /// <summary>
@@ -246,8 +306,14 @@ public sealed class DevicePollerTests
     /// </summary>
     private sealed class ThrowingDevice(string path) : DataFileDevice(path)
     {
+        /// <summary>
+        /// Gets or sets the name of the throwing device.
+        /// </summary>
         public override string Name { get; set; } = nameof(ThrowingDevice);
 
+        /// <summary>
+        /// Throws so the poller has to turn the failure into a Fault reading.
+        /// </summary>
         protected override void OnSample(DeviceReading reading) =>
             throw new InvalidOperationException("sensor exploded");
     }

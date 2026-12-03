@@ -12,28 +12,44 @@ public static class DataFilePaths
     public static string DataFolder { get; } =
         Path.Combine(AppContext.BaseDirectory, "data");
 
-    public static string Lights => For("lights.csv");
-    public static string Projector => For("projector.csv");
-    public static string AirConditioner => For("ac.csv");
-    public static string MotionSensor => For("motion_sensor.csv");
+    /// <summary>
+    /// Gets the bundled data file with the lights samples.
+    /// </summary>
+    public static string Lights => FindDataFile("lights.csv");
+
+    /// <summary>
+    /// Gets the bundled data file with the projector samples.
+    /// </summary>
+    public static string Projector => FindDataFile("projector.csv");
+
+    /// <summary>
+    /// Gets the bundled data file with the air conditioner samples.
+    /// </summary>
+    public static string AirConditioner => FindDataFile("ac.csv");
+
+    /// <summary>
+    /// Gets the bundled data file with the motion sensor samples.
+    /// </summary>
+    public static string MotionSensor => FindDataFile("motion_sensor.csv");
 
     /// <summary>
     /// Gets the bundled data file of a speaker group.
     /// </summary>
-    /// <param name="position"></param>
+    /// <param name="position">The speaker group to get the file for.</param>
     /// <returns>The full path of that speaker group's data file.</returns>
     public static string StereoSpeaker(SpeakerPosition position) => position switch
     {
-        SpeakerPosition.FrontLeft => For("speaker_front_left.csv"),
-        SpeakerPosition.Center => For("speaker_center.csv"),
-        SpeakerPosition.Surround => For("speaker_surround.csv"),
-        SpeakerPosition.Rear => For("speaker_rear.csv"),
+        SpeakerPosition.FrontLeft => FindDataFile("speaker_front_left.csv"),
+        SpeakerPosition.Center => FindDataFile("speaker_center.csv"),
+        SpeakerPosition.Surround => FindDataFile("speaker_surround.csv"),
+        SpeakerPosition.Rear => FindDataFile("speaker_rear.csv"),
         _ => throw new ArgumentOutOfRangeException(nameof(position))
     };
 
     /// <summary>
     /// Gets the full path of a bundled data file by its file name.
     /// </summary>
-    /// <param name="fileName"></param>
-    public static string For(string fileName) => Path.Combine(DataFolder, fileName);
+    /// <param name="fileName">The file name, for example <c>lights.csv</c>.</param>
+    /// <returns>The full path of the data file.</returns>
+    public static string FindDataFile(string fileName) => Path.Combine(DataFolder, fileName);
 }

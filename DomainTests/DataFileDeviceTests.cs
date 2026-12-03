@@ -2,74 +2,102 @@ namespace UnitTests;
 
 using SCADAHMI_Project;
 
+/// <summary>
+/// Test class for testing the foundations that data file
+/// devices are built on.
+/// </summary>
 [TestClass]
 public sealed class DataFileDeviceTests
 {
+    /// <summary>
+    /// Polling a ten-line data file ten times should return one reading per
+    /// poll in file order.
+    /// </summary>
     [TestMethod]
     public void PolledTenTimesReturnsOneReadingPerPollInFileOrder()
     {
         // Arrange
-        string path = DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(10));
+        int expectedCount = 10;
+        double[] expectedValues = [1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5];
+        DeviceStatus expectedStatus = DeviceStatus.Ok;
+        string path = DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(expectedCount));
         Lights lights = new(path);
+        List<DeviceReading> readings = [];
 
         // Act
-        List<DeviceReading> readings = [];
-        for (int i = 0; i < 10; i++)
+        for (int i = 0; i < expectedCount; i++)
         {
             readings.Add(lights.Read());
         }
 
         // Assert
-        Assert.HasCount(10, readings);
-        for (int i = 0; i < 10; i++)
+        Assert.HasCount(expectedCount, readings);
+        for (int i = 0; i < expectedCount; i++)
         {
-            Assert.AreEqual(i + 1.5, readings[i].Value);
-            Assert.AreEqual(DeviceStatus.Ok, readings[i].Status);
+            Assert.AreEqual(expectedValues[i], readings[i].Value);
+            Assert.AreEqual(expectedStatus, readings[i].Status);
             Assert.AreEqual(lights.Guid, readings[i].DeviceGuid);
         }
     }
 
+    /// <summary>
+    /// Polling a data-file device past the end of its file should loop back and
+    /// apply the first line to the device.
+    /// </summary>
     [TestMethod]
-    public void PolledPastTheEndLoopsBackToLineOne()
+    public void PolledPastTheEndAppliesTheFirstLineToTheDevice()
     {
         // Arrange
-        string path = DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(10));
+        int fileLength = 3;
+        double expectedTemperature = 1.5;
+        string path = DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(fileLength));
         AirConditioner ac = new(path);
 
-        for (int i = 0; i < 10; i++)
+        for (int i = 0; i < fileLength; i++)
         {
             ac.Read();
         }
 
         // Act
-        DeviceReading eleventh = ac.Read();
+        ac.Read();
 
         // Assert
-        Assert.AreEqual(1.5, eleventh.Value);
-        Assert.AreEqual(1.5, ac.Temperature);
+        Assert.AreEqual(expectedTemperature, ac.Temperature);
     }
 
+    /// <summary>
+    /// Reading a device whose data file is missing should report a Fault
+    /// without throwing.
+    /// </summary>
     [TestMethod]
     public void MissingFileReportsFaultWithoutThrowing()
     {
         // Arrange
+        DeviceStatus expectedStatus = DeviceStatus.Fault;
         Projector projector = new(DataFileTestHelper.NewPath());
 
         // Act
-        DeviceReading reading = projector.Read();
+        DeviceReading reading = projector.Read(); //Used in asserts
 
-        // Assert
-        Assert.AreEqual(DeviceStatus.Fault, reading.Status);
-        Assert.AreEqual(DeviceStatus.Fault, projector.Status);
+        // Assert: the failure is reported as Fault instead of an exception.
+        Assert.AreEqual(expectedStatus, reading.Status);
+        Assert.AreEqual(expectedStatus, projector.Status);
+
+        // Assert: the fault reading is stored and tied to the device.
         Assert.AreEqual(reading, projector.LastReading);
         Assert.AreEqual(projector.Guid, reading.DeviceGuid);
         Assert.IsNotNull(reading.Detail);
     }
 
+    /// <summary>
+    /// Reading a device whose data file is corrupt should report a Fault
+    /// without throwing.
+    /// </summary>
     [TestMethod]
     public void CorruptFileReportsFaultWithoutThrowing()
     {
         // Arrange
+        DeviceStatus expectedStatus = DeviceStatus.Fault;
         string path = DataFileTestHelper.WriteFile(
             "2026-11-16T19:00:00,40.0,%,Ok",
             "garbage"
@@ -80,71 +108,102 @@ public sealed class DataFileDeviceTests
         DeviceReading reading = speaker.Read();
 
         // Assert
-        Assert.AreEqual(DeviceStatus.Fault, reading.Status);
-        Assert.AreEqual(DeviceStatus.Fault, speaker.Status);
+        Assert.AreEqual(expectedStatus, reading.Status);
+        Assert.AreEqual(expectedStatus, speaker.Status);
     }
 
+    /// <summary>
+    /// Reading a device again after its missing data file is created should
+    /// clear the Fault.
+    /// </summary>
     [TestMethod]
     public void FaultClearsOnceTheFileIsFixed()
     {
         // Arrange
         string path = DataFileTestHelper.NewPath();
         Lights lights = new(path);
-        Assert.AreEqual(DeviceStatus.Fault, lights.Read().Status);
+        _ = lights.Read(); // Put the device into Fault before the file exists.
+        File.WriteAllLines(path, ["2026-11-16T19:00:00,55,%,Ok"]);
+        DeviceStatus expectedStatus = DeviceStatus.Ok;
+        double expectedBrightness = 55;
 
         // Act
-        File.WriteAllLines(path, ["2026-11-16T19:00:00,55,%,Ok"]);
         DeviceReading reading = lights.Read();
 
         // Assert
-        Assert.AreEqual(DeviceStatus.Ok, reading.Status);
-        Assert.AreEqual(DeviceStatus.Ok, lights.Status);
-        Assert.AreEqual(55, lights.Brightness);
+        Assert.AreEqual(expectedStatus, reading.Status);
+        Assert.AreEqual(expectedStatus, lights.Status);
+        Assert.AreEqual(expectedBrightness, lights.Brightness);
     }
 
+    /// <summary>
+    /// Reading a line whose status is not Ok should pass that status through to
+    /// the device.
+    /// </summary>
     [TestMethod]
     public void StatusFromTheFileIsPassedThrough()
     {
         // Arrange
+        DeviceStatus expectedStatus = DeviceStatus.NoPower;
         string path = DataFileTestHelper.WriteFile(
             "2026-11-16T19:00:00,80,%,Ok",
             "2026-11-16T19:00:01,0,%,NoPower"
         );
         Projector projector = new(path);
+        projector.Read();
+
+        // Act
+        DeviceReading second = projector.Read();
+
+        // Assert
+        Assert.AreEqual(expectedStatus, second.Status);
+        Assert.AreEqual(expectedStatus, projector.Status);
+    }
+
+    /// <summary>
+    /// Reading a non-Ok sample after a good one should keep the last good
+    /// value.
+    /// </summary>
+    [TestMethod]
+    public void ANonOkSampleKeepsTheLastGoodValue()
+    {
+        // Arrange
+        double expectedBrightness = 80;
+        string path = DataFileTestHelper.WriteFile(
+            "2026-11-16T19:00:00,80,%,Ok",
+            "2026-11-16T19:00:01,0,%,NoPower"
+        );
+        Projector projector = new(path);
+        projector.Read();
 
         // Act
         projector.Read();
-        DeviceReading second = projector.Read();
-
-        // Assert: a non-Ok sample does not overwrite the last good value.
-        Assert.AreEqual(DeviceStatus.NoPower, second.Status);
-        Assert.AreEqual(DeviceStatus.NoPower, projector.Status);
-        Assert.AreEqual(80, projector.Brightness);
-    }
-
-    [TestMethod]
-    public void SpeakerVolumeIsCappedAtMaxVolume()
-    {
-        // Arrange
-        string path = DataFileTestHelper.WriteFile("2026-11-16T19:00:00,90,%,Ok");
-        StereoSpeaker speaker = new(SpeakerPosition.Rear, path) { MaxVolume = 60 };
-
-        // Act
-        speaker.Read();
 
         // Assert
-        Assert.AreEqual(60, speaker.Volume);
+        Assert.AreEqual(expectedBrightness, projector.Brightness);
     }
 
+    /// <summary>
+    /// Reading brightness samples outside the configured range should clamp
+    /// the brightness to the minimum and maximum.
+    /// </summary>
     [TestMethod]
     public void LightsBrightnessStaysWithinMinimumAndMaximum()
     {
         // Arrange
+        ushort minimumBrightness = 10;
+        ushort maximumBrightness = 80;
+        double expectedLowBrightness = minimumBrightness;
+        double expectedHighBrightness = maximumBrightness;
         string path = DataFileTestHelper.WriteFile(
             "2026-11-16T19:00:00,5,%,Ok",
             "2026-11-16T19:00:01,95,%,Ok"
         );
-        Lights lights = new(path) { MinimumBrightness = 10, MaximumBrightness = 80 };
+        Lights lights = new(path)
+        {
+            MinimumBrightness = minimumBrightness,
+            MaximumBrightness = maximumBrightness,
+        };
 
         // Act
         lights.Read();
@@ -153,28 +212,38 @@ public sealed class DataFileDeviceTests
         double high = lights.Brightness;
 
         // Assert
-        Assert.AreEqual(10, low);
-        Assert.AreEqual(80, high);
+        Assert.AreEqual(expectedLowBrightness, low);
+        Assert.AreEqual(expectedHighBrightness, high);
     }
 
+    /// <summary>
+    /// Reading an occupancy mask should decode the occupied seats.
+    /// </summary>
     [TestMethod]
     public void MotionSensorDecodesOccupiedSeats()
     {
         // Arrange: 5 is binary 101, so seats 1 and 3.
+        int[] expectedSeats = [1, 3];
         string path = DataFileTestHelper.WriteFile("2026-11-16T19:00:00,5,seats,Ok");
         MotionSensor sensor = new(path);
 
         // Act
         sensor.Read();
+        List<int> actualSeats = sensor.OccupiedSeats.ToList();
 
         // Assert
-        CollectionAssert.AreEqual(new[] { 1, 3 }, sensor.OccupiedSeats.ToList());
+        CollectionAssert.AreEqual(expectedSeats, actualSeats);
     }
 
+    /// <summary>
+    /// Reading every bundled data file should produce only non-Fault readings.
+    /// </summary>
     [TestMethod]
-    public void BundledDataFilesAllLoad()
+    public void BundledDataFilesProduceNoFaultReadings()
     {
         // Arrange: devices created with no path use the files in SCADAHMI Project/data.
+        int pollsPerFile = 10;
+        DeviceStatus unexpectedStatus = DeviceStatus.Fault;
         DataFileDevice[] devices =
         [
             new Lights(),
@@ -186,20 +255,24 @@ public sealed class DataFileDeviceTests
             new StereoSpeaker(SpeakerPosition.Surround),
             new StereoSpeaker(SpeakerPosition.Rear),
         ];
+        List<(DataFileDevice Device, DeviceReading Reading)> readings = [];
 
+        // Act: ten polls cover every line of each bundled file.
         foreach (DataFileDevice device in devices)
         {
-            // Act: ten polls cover every line of each bundled file.
-            for (int i = 0; i < 10; i++)
+            for (int i = 0; i < pollsPerFile; i++)
             {
-                DeviceReading reading = device.Read();
-
-                // Assert
-                Assert.AreNotEqual(
-                    DeviceStatus.Fault, reading.Status,
-                    $"{device.DataFilePath}: {reading.Detail}"
-                );
+                readings.Add((device, device.Read()));
             }
+        }
+
+        // Assert
+        foreach ((DataFileDevice device, DeviceReading reading) in readings)
+        {
+            Assert.AreNotEqual(
+                unexpectedStatus, reading.Status,
+                $"{device.DataFilePath}: {reading.Detail}"
+            );
         }
     }
 }

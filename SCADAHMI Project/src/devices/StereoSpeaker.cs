@@ -25,9 +25,13 @@ public sealed class StereoSpeaker : DataFileDevice
     public SpeakerPosition Position { get; }
 
     /// <summary>
-    /// Output volume in percent (0-100).
+    /// Output volume in percent. Held between 0 and <see cref="MaxVolume"/>.
     /// </summary>
-    public double Volume { get; set; }
+    public double Volume
+    {
+        get;
+        set => field = Math.Clamp(value, 0, MaxVolume);
+    }
 
     /// <summary>
     /// Highest volume the operator allows, in percent (FR-006).
