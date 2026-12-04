@@ -14,6 +14,6 @@ public record MotionSensorStateDto(
 ) : DeviceStateDto(Guid, Name)
 {
     public MotionSensorStateDto(MotionSensor device) :
-        this(device.Guid, device.Name, device.OccupiedSeats,
+        this(device.Guid, device.Name, device.OccupiedSeatNumbers,
         device.Status.ToString(), DeviceReadingDto.From(device.LastReading)) {}
 }

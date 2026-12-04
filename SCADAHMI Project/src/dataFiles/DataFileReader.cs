@@ -24,9 +24,21 @@ namespace SCADAHMI_Project;
 /// </summary>
 public sealed class DataFileReader
 {
+    /// <summary>
+    /// Number of comma-separated fields every sample line must contain:
+    /// timestamp, value, unit and status.
+    /// </summary>
     private const int FIELD_COUNT = 4;
 
+    /// <summary>
+    /// Parsed samples of the data file, or null until the first read or after
+    /// <see cref="Reset"/>.
+    /// </summary>
     private List<Sample>? samples;
+
+    /// <summary>
+    /// Index of the sample the next <see cref="ReadNext"/> call returns.
+    /// </summary>
     private int nextIndex;
 
     /// <summary>
@@ -75,6 +87,15 @@ public sealed class DataFileReader
         nextIndex = 0;
     }
 
+    /// <summary>
+    /// Reads and parses the whole file, skipping blank lines and lines starting
+    /// with '#'. Throws if the file cannot be read or contains no samples.
+    /// </summary>
+    /// <param name="path">Path of the data file to load.</param>
+    /// <returns>The parsed samples in file order.</returns>
+    /// <exception cref="DataFileException">
+    /// The file is missing, unreadable, empty or contains no samples.
+    /// </exception>
     private static List<Sample> Load(string path)
     {
         string[] lines;
@@ -111,6 +132,17 @@ public sealed class DataFileReader
         return loaded;
     }
 
+    /// <summary>
+    /// Parses and validates one non-blank, non-comment sample line.
+    /// </summary>
+    /// <param name="line">The trimmed line to parse.</param>
+    /// <param name="path">Path of the file, used in error messages.</param>
+    /// <param name="lineNumber">One-based line number, used in error messages.</param>
+    /// <returns>The parsed sample.</returns>
+    /// <exception cref="DataFileException">
+    /// The line does not have four fields, or its timestamp, value or status is
+    /// invalid.
+    /// </exception>
     private static Sample ParseLine(string line, string path, int lineNumber)
     {
         string[] fields = line.Split(',');
@@ -153,12 +185,24 @@ public sealed class DataFileReader
         return new Sample(timestamp, value, fields[2].Trim(), status);
     }
 
+    /// <summary>
+    /// Creates the exception reported for a corrupt line, naming the file, the
+    /// one-based line number and the reason.
+    /// </summary>
+    /// <param name="path">Path of the file containing the bad line.</param>
+    /// <param name="lineNumber">One-based line number of the bad line.</param>
+    /// <param name="reason">What is wrong with the line.</param>
+    /// <returns>The exception to throw.</returns>
     private static DataFileException Corrupt(string path, int lineNumber, string reason) =>
         new($"Data file '{path}' is corrupt at line {lineNumber}: {reason}.");
 
     /// <summary>
     /// One parsed line of the data file.
     /// </summary>
+    /// <param name="Timestamp">Timestamp from the first field.</param>
+    /// <param name="Value">Value from the second field.</param>
+    /// <param name="Unit">Unit from the third field.</param>
+    /// <param name="Status">Status from the fourth field.</param>
     private readonly record struct Sample(
         DateTime Timestamp, double Value, string Unit, DeviceStatus Status
     );

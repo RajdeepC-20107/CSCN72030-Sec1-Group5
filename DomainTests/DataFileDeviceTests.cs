@@ -223,16 +223,39 @@ public sealed class DataFileDeviceTests
     public void MotionSensorDecodesOccupiedSeats()
     {
         // Arrange: 5 is binary 101, so seats 1 and 3.
+        bool[] expectedOccupancy = [true, false, true];
         int[] expectedSeats = [1, 3];
         string path = DataFileTestHelper.WriteFile("2026-11-16T19:00:00,5,seats,Ok");
         MotionSensor sensor = new(path);
 
         // Act
         sensor.Read();
-        List<int> actualSeats = sensor.OccupiedSeats.ToList();
+        bool[] actualOccupancy = [.. sensor.OccupiedSeats.Cast<bool>()];
+        List<int> actualSeats = sensor.OccupiedSeatNumbers.ToList();
 
         // Assert
+        CollectionAssert.AreEqual(expectedOccupancy, actualOccupancy);
         CollectionAssert.AreEqual(expectedSeats, actualSeats);
+    }
+
+    /// <summary>
+    /// Reading an occupancy mask of zero should report no occupied seats.
+    /// </summary>
+    [TestMethod]
+    public void MotionSensorEmptyMaskHasNoOccupiedSeats()
+    {
+        // Arrange
+        int expectedSeatCount = 0;
+        string path = DataFileTestHelper.WriteFile("2026-11-16T19:00:00,0,seats,Ok");
+        MotionSensor sensor = new(path);
+
+        // Act
+        sensor.Read();
+        List<int> actualSeats = sensor.OccupiedSeatNumbers.ToList();
+
+        // Assert
+        Assert.HasCount(expectedSeatCount, actualSeats);
+        Assert.HasCount(expectedSeatCount, sensor.OccupiedSeats);
     }
 
     /// <summary>

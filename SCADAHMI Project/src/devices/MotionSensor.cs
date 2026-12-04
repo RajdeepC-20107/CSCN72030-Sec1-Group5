@@ -1,3 +1,5 @@
+using System.Collections;
+
 namespace SCADAHMI_Project;
 
 /// <summary>
@@ -16,23 +18,56 @@ public sealed class MotionSensor : DataFileDevice
     public override string Name { get; set; } = nameof(MotionSensor);
 
     /// <summary>
+    /// Occupied seats as bits: index 0 is seat 1, index 1 is seat 2, and so
+    /// on. Only bits up to the highest occupied seat are kept.
+    /// </summary>
+    public BitArray OccupiedSeats { get; private set; } = new(0);
+
+    /// <summary>
     /// Seat numbers (starting at 1) that are currently occupied (FR-004).
     /// </summary>
-    public IReadOnlyList<int> OccupiedSeats { get; private set; } = [];
+    public IReadOnlyList<int> OccupiedSeatNumbers =>
+        Enumerable.Range(0, OccupiedSeats.Length)
+            .Where(index => OccupiedSeats[index])
+            .Select(index => index + 1)
+            .ToList();
 
     protected override void OnSample(DeviceReading reading)
     {
-        long mask = (long)reading.Value;
-        List<int> seats = [];
+        OccupiedSeats = DecodeSeats(reading.Value);
+    }
 
-        for (int seat = 1; mask > 0; seat++, mask >>= 1)
+    /// <summary>
+    /// Decodes a seat bit mask into a bit array, where bit 0 is seat 1.
+    /// </summary>
+    /// <param name="value">The data file value holding the seat mask.</param>
+    /// <returns>
+    /// The occupied seats, with unused high zero bits trimmed. A non-positive
+    /// mask produces an empty array.
+    /// </returns>
+    private static BitArray DecodeSeats(double value)
+    {
+        long mask = (long)value;
+        if (mask <= 0)
         {
-            if ((mask & 1) == 1)
-            {
-                seats.Add(seat);
-            }
+            return new(0);
         }
 
-        OccupiedSeats = seats;
+        byte[] bytes = BitConverter.GetBytes(mask);
+        if (!BitConverter.IsLittleEndian)
+        {
+            Array.Reverse(bytes);
+        }
+
+        BitArray seats = new(bytes);
+
+        int length = seats.Length;
+        while (length > 0 && !seats[length - 1])
+        {
+            length--;
+        }
+
+        seats.Length = length;
+        return seats;
     }
 }

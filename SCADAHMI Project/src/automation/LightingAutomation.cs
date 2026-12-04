@@ -157,7 +157,7 @@ public sealed class LightingAutomation
             ";",
             registry.GetDevicesOfType<MotionSensor>()
                 .OrderBy(sensor => sensor.Guid)
-                .Select(sensor => string.Join(",", sensor.OccupiedSeats))
+                .Select(sensor => string.Join(",", sensor.OccupiedSeatNumbers))
         );
 
     private void SetLights(IReadOnlyList<Lights> lights, Func<double, double> next)
