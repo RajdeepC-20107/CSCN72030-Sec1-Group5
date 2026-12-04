@@ -2,83 +2,94 @@
 
 using SCADAHMI_Project;
 
+/// <summary>
+/// Test class for manipulating HelloDevices.
+/// </summary>
 [TestClass]
 public sealed class HelloDeviceManagerTests
 {
+    /// <summary>
+    /// Creating hello devices through the manager should subscribe both
+    /// devices.
+    /// </summary>
     [TestMethod]
-    public void SubscribeHelloDevices()
+    public void CreateDeviceSubscribesTheDevice()
     {
         // Arrange
         DeviceRegistry deviceRegistry = new();
         int expectedListCount = 2;
 
         // Act
-        HelloDevice? helloDevice1 = HelloDeviceManager.CreateDevice(new(), deviceRegistry);
-        HelloDevice? helloDevice2 = HelloDeviceManager.CreateDevice(new(), deviceRegistry);
-        var list = deviceRegistry.GetDevicesOfType<HelloDevice>();
+        HelloDevice? helloDevice1 = HelloDeviceManager.CreateDevice(new(), deviceRegistry); //Used in asserts
+        HelloDevice? helloDevice2 = HelloDeviceManager.CreateDevice(new(), deviceRegistry); //Used in asserts
+        IReadOnlyList<HelloDevice> list = deviceRegistry.GetDevicesOfType<HelloDevice>();
 
-        // Assert
+        // Assert: both devices were created.
         Assert.IsNotNull(helloDevice1);
         Assert.IsNotNull(helloDevice2);
+
+        // Assert: both created devices were subscribed.
         Assert.HasCount(expectedListCount, list);
         Assert.Contains(helloDevice1, list);
         Assert.Contains(helloDevice2, list);
     }
 
+    /// <summary>
+    /// Removing hello devices through the manager should unsubscribe them and
+    /// report whether each removal happened.
+    /// </summary>
     [TestMethod]
-    public void UnsubscribeHelloDevices()
+    public void RemoveDeviceUnsubscribesAndReportsWhetherItRemoved()
     {
         // Arrange
         DeviceRegistry deviceRegistry = new();
-        HelloDevice? helloDevice1 = HelloDeviceManager.CreateDevice(new(), deviceRegistry);
-        HelloDevice? helloDevice2 = HelloDeviceManager.CreateDevice(new(), deviceRegistry);
+        HelloDevice helloDevice1 = HelloDeviceManager.CreateDevice(new(), deviceRegistry)!;
+        HelloDevice helloDevice2 = HelloDeviceManager.CreateDevice(new(), deviceRegistry)!;
+        bool expectedFirstRemove = true;
+        bool expectedSecondRemove = true;
+        bool expectedDuplicateRemove = false;
 
         // Act
-        bool? success1 = (helloDevice1 is not null) 
-            ? HelloDeviceManager.RemoveDevice(helloDevice1, deviceRegistry)
-            : null;
-        bool? success2 = (helloDevice2 is not null) 
-            ? HelloDeviceManager.RemoveDevice(helloDevice2, deviceRegistry)
-            : null;
-        bool? fail = (helloDevice1 is not null) 
-            ? HelloDeviceManager.RemoveDevice(helloDevice1, deviceRegistry)
-            : null;
-        var list = deviceRegistry.GetDevicesOfType<HelloDevice>();
+        bool firstRemove = HelloDeviceManager.RemoveDevice(helloDevice1, deviceRegistry);
+        bool secondRemove = HelloDeviceManager.RemoveDevice(helloDevice2, deviceRegistry);
+        bool duplicateRemove = HelloDeviceManager.RemoveDevice(helloDevice1, deviceRegistry);
+        IReadOnlyList<HelloDevice> remaining = deviceRegistry.GetDevicesOfType<HelloDevice>();
 
         // Assert
-        Assert.IsNotNull(success1);
-        Assert.IsTrue(success1);
-        Assert.IsNotNull(success2);
-        Assert.IsTrue(success2);
-        Assert.IsNotNull(fail);
-        Assert.IsFalse(fail);
-        Assert.IsEmpty(list);
+        Assert.AreEqual(expectedFirstRemove, firstRemove);
+        Assert.AreEqual(expectedSecondRemove, secondRemove);
+        Assert.AreEqual(expectedDuplicateRemove, duplicateRemove);
+        Assert.IsEmpty(remaining);
     }
 
+    /// <summary>
+    /// Setting hello device messages for a subset of devices should change only
+    /// the listed devices.
+    /// </summary>
     [TestMethod]
-    public void ChangeHelloDeviceMessages()
+    public void SetHelloDeviceMessagesChangesOnlyListedDevices()
     {
         // Arrange
         DeviceRegistry deviceRegistry = new();
-        HelloDevice? helloDevice1 = HelloDeviceManager.CreateDevice(new(), deviceRegistry)!;
-        HelloDevice? helloDevice2 = HelloDeviceManager.CreateDevice(new(), deviceRegistry)!;
-        HelloDevice? helloDevice3 = HelloDeviceManager.CreateDevice(new(), deviceRegistry)!;
-        string message1 = "New Message!";
-        string message2 = helloDevice2.Message;
-        string message3 = "New Message...";
+        HelloDevice helloDevice1 = HelloDeviceManager.CreateDevice(new(), deviceRegistry)!;
+        HelloDevice helloDevice2 = HelloDeviceManager.CreateDevice(new(), deviceRegistry)!;
+        HelloDevice helloDevice3 = HelloDeviceManager.CreateDevice(new(), deviceRegistry)!;
+        string expectedMessage1 = "New Message!";
+        string expectedUnchangedMessage = helloDevice2.Message;
+        string expectedMessage3 = "New Message...";
 
         // Act
         HelloDeviceManager.SetHelloDeviceMessages(
             [
-                (helloDevice1, message1),
-                (helloDevice3, message3)
+                (helloDevice1, expectedMessage1),
+                (helloDevice3, expectedMessage3)
             ],
             deviceRegistry
         );
-        
+
         // Assert
-        Assert.AreEqual(message1, helloDevice1.Message);
-        Assert.AreEqual(message2, helloDevice2.Message);
-        Assert.AreEqual(message3, helloDevice3.Message);
+        Assert.AreEqual(expectedMessage1, helloDevice1.Message);
+        Assert.AreEqual(expectedUnchangedMessage, helloDevice2.Message);
+        Assert.AreEqual(expectedMessage3, helloDevice3.Message);
     }
 }

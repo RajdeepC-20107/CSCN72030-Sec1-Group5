@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Library</OutputType>
@@ -7,5 +7,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+
+  <!-- Simulated device data files. They are copied next to the build output
+       (and to any project that references this one) so DataFilePaths can find them. -->
+  <ItemGroup>
+    <None Update="data\**\*.csv" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 
 </Project>
