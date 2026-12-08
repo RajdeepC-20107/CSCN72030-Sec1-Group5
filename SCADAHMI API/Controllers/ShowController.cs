@@ -56,6 +56,20 @@ public class ShowController(
         return Respond(playbackProblem);
     }
 
+    [HttpPost("prev")]
+    public IActionResult Previous()
+    {
+        string? playbackProblem = ControlPlayback(AudioPlaybackAction.PreviousTrack);
+        return Respond(playbackProblem);
+    }
+
+    [HttpPost("next")]
+    public IActionResult Next()
+    {
+        string? playbackProblem = ControlPlayback(AudioPlaybackAction.NextTrack);
+        return Respond(playbackProblem);
+    }
+
     /// <summary>
     /// Runs a playback action on every playback device.
     /// </summary>
