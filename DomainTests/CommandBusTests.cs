@@ -2,39 +2,47 @@
 
 using SCADAHMI_Project;
 
+/// <summary>
+/// Test class to verify the functionality of the
+/// command bus.
+/// </summary>
 [TestClass]
 public sealed class CommandBusTests
 {
+    /// <summary>
+    /// Publishing a set-message command where the devices are subscribed
+    /// should change every listed device.
+    /// </summary>
     [TestMethod]
-    public void SetHelloDeviceMessages()
+    public void PublishingSetMessageChangesEveryListedDevice()
     {
         // Arrange
         DeviceRegistry deviceRegistry = new();
         HelloDevice helloDevice1 = new();
         HelloDevice helloDevice2 = new();
-
         deviceRegistry.Subscribe(helloDevice1);
         deviceRegistry.Subscribe(helloDevice2);
-
-        string newMessage = "A new message!";
+        string expectedMessage = "A new message!";
 
         // Act
         CommandBus.Publish(
             new SetHelloDeviceCommand(),
             new SetHelloDeviceCommandArgs(
-                [(helloDevice1, newMessage),
-                (helloDevice2, newMessage)]
+                [(helloDevice1, expectedMessage),
+                (helloDevice2, expectedMessage)]
             ),
             deviceRegistry
         );
 
         // Assert
-        Assert.AreEqual(newMessage, helloDevice1.Message);
-        Assert.AreEqual(newMessage, helloDevice2.Message);
+        Assert.AreEqual(expectedMessage, helloDevice1.Message);
+        Assert.AreEqual(expectedMessage, helloDevice2.Message);
     }
 
-    // This test would be good to use Moq on
-    // But for the sake of getting it done, I have not
+    /// <summary>
+    /// Publishing a command with subscribed devices should raise the
+    /// command-executed event and bump the version.
+    /// </summary>
     [TestMethod]
     public void RaisesCommandExecutedEventAndBumpsVersion()
     {
@@ -44,7 +52,11 @@ public sealed class CommandBusTests
         deviceRegistry.Subscribe(helloDevice);
         CommandExecutedEventArgs? captured = null;
         int versionBefore = deviceRegistry.Version;
+        int expectedVersion = versionBefore + 1;
 
+        /// <summary>
+        /// Captures the command-executed event raised for this registry.
+        /// </summary>
         void Handler(object? sender, CommandExecutedEventArgs e)
         {
             if (ReferenceEquals(e.Registry, deviceRegistry))
@@ -72,7 +84,7 @@ public sealed class CommandBusTests
 
         // Assert
         Assert.IsNotNull(captured);
-        Assert.AreEqual(versionBefore + 1, captured.Version);
+        Assert.AreEqual(expectedVersion, captured.Version);
         Assert.AreEqual(deviceRegistry.Version, captured.Version);
     }
 }

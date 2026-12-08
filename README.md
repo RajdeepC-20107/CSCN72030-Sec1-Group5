@@ -23,6 +23,78 @@ From the terminal, with the entire project folder as the directory, run
 `dotnet run --project 'SCADAHMI API/SCADAHMI API.csproj'`, then open the
 local host link.
 
+## Event logging
+
+Every POST that reaches a controller, and every command the bus runs, is recorded in a local SQLite database. Polling is an internal process, not a command, so it is never written to the command log. This is already wired up, so a new device type or command needs no logging code of its own. The rest of this section is for reading the rows and for the few cases where you do have to touch it.
+
+### Where the database lives
+
+The connection string is `DefaultConnection` in `SCADAHMI API/appsettings.json` and points at `Data Source=absolute-cinema.db`. Because the path is relative, the file ends up in `SCADAHMI API/absolute-cinema.db` even when you launch from the repository root. The API project folder is the content root, not the directory you happened to type the command in.
+
+The file is created on the first run, and any pending migrations are applied before the server starts listening, so `dotnet run` is all you need.
+
+`*.db` is in `.gitignore`, so the database stays local and is never committed. That also means each copy of the API has its own database, and the log only records what that one server did. SQLite is a file, not a database server: don't put it on a network share and don't point several servers at it. If you ever need a shared database, that's the point where you switch to something like PostgreSQL.
+
+The device registry lives in memory, so restarting the API empties the device list but keeps the log. That's intended: the log is history, not current state.
+
+### The two tables
+
+| Table | One row per | Written by |
+|---|---|---|
+| `ApiEvents` | POST request and its response | `CommandsController.StandardDispatch` and `DevicesController.Respond` |
+| `CommandEvents` | command executed by the bus | `CommandBus.CommandExecuted`, forwarded in `Program.cs` |
+
+`ApiEvents`:
+
+| Column | Meaning |
+|---|---|
+| `Id` | Autoincrement key. This is not the `requestId`. |
+| `RequestId` | The envelope's `requestId`, or the GUID generated when none was sent. Repeats are allowed, so it is not unique. |
+| `OccurredAt` | When the response was produced, in UTC. |
+| `RequestType` | The concrete request record, for example `SetLightsRGBRequest`. |
+| `RequestJson` / `ResponseJson` | The full bodies as camelCase JSON. |
+| `Success`, `StatusCode`, `Error` | The response's success flag and error, plus the HTTP status, which the response body does not carry. |
+| `Version` | Registry version when the response was produced. For create and remove this is the only version record, because they do not run commands. |
+
+`CommandEvents`:
+
+| Column | Meaning |
+|---|---|
+| `Id` | Autoincrement key. |
+| `OccurredAt` | When the command finished executing, in UTC. |
+| `CommandType` | The concrete command, for example `SetLightsRGBCommand`. |
+| `ArgsJson` | The arguments as camelCase JSON. For RGB this includes whole device objects, so rows can be large. |
+| `Version` | Registry version after execution. |
+| `VersionChanged` | True if the command changed something and bumped the version; false if it ran but had no effect. |
+
+### What is and isn't logged
+
+- Every POST is logged, including failures. A `400` or `404` still gets a row with `Success = 0` and its `Error` filled in.
+- `GET /api/devices` is deliberately not logged. Clients poll it, and the table would fill with rows saying nothing changed.
+- The internal device poll is not a command and never raises `CommandBus.CommandExecuted`, so it does not appear in `CommandEvents`.
+- Create and remove only appear in `ApiEvents`. They go through the device managers instead of the command bus.
+- Commands that change nothing are still logged, with `VersionChanged = false`. That is the reason the column exists.
+- Rows are written by a background worker, so they can appear a moment after the response. A failed write is logged to the console and never breaks the request.
+
+If you add a new controller, it does not log itself. Either copy the `Respond` helper from `DevicesController` or call `eventLog.EnqueueRequest(request, response, statusCode, registry.Version)` before returning. New commands and device types inside the existing controllers need no change.
+
+### Reading the rows
+
+You can query while the API is running. From `SCADAHMI API`:
+
+Restart the API and the migration is applied. If you skip this, the column does not exist and every insert will fail.
+
+### Growth
+
+Nothing prunes the tables. The frontend's `GET /api/devices` poll and the internal device poll are both excluded for that reason, but a long-running instance still grows, and `ArgsJson` can be large. If it gets in the way, delete old rows:
+
+```sql
+DELETE FROM ApiEvents WHERE datetime(OccurredAt) < datetime('now', '-7 days');
+DELETE FROM CommandEvents WHERE datetime(OccurredAt) < datetime('now', '-7 days');
+```
+
+Deleting rows does not shrink the file; `VACUUM` does, if you care.
+
 ## Tests
 
 There are two MSTest projects. Run them from the repository root:
@@ -317,6 +389,35 @@ After all that hard work, you can finally modify your actual frontend code to cr
 
 But of course, that is only the first of three tiers.
 
+### Tier 3, part 2: Devices that read a looped data file
+
+Until real hardware exists, devices get their readings from a simulated data file. Lights, StereoSpeaker, Projector, AirConditioner and MotionSensor all work this way.
+
+**Data file format.** ASCII text in `SCADAHMI Project/data`, one sample per line, `Timestamp,Value,Unit,Status`, for example `2026-11-16T19:00:00,35.0,%,Ok`. Status is `Ok`, `Fault`, `NoPower` or `Disconnected`. Blank lines and lines starting with `#` are skipped. The csproj copies these files to the build output, and `SCADAHMI Project/src/dataFiles/DataFilePaths.cs` knows where each device's default file is.
+
+**Making a data-file device.** Follow the Tier 3 steps above, with two differences:
+
+1. Inherit `DataFileDevice` instead of `Device`, pass the data file path to its constructor (defaulting to the bundled file), and override `OnSample` to copy the reading's value into the device's own property. `OnSample` only runs for `Ok` readings, so a fault keeps the last good value.
+2. Give the `Create...Args` record an optional `DataFilePath`, and have the manager pass it to the constructor. Do **not** put a file path in the API payload: the browser must not be able to make the server read any file it names.
+
+```C#
+public sealed class Projector : DataFileDevice
+{
+    public Projector(string? dataFilePath = null)
+        : base(dataFilePath ?? DataFilePaths.Projector) { }
+
+    public override string Name { get; set; } = nameof(Projector);
+    public double Brightness { get; set; }
+
+    protected override void OnSample(DeviceReading reading)
+    {
+        Brightness = reading.Value;
+    }
+}
+```
+
+**How polling works.** `DataFileDevice.Read()` returns the next line as a `DeviceReading` and wraps back to line 1 after the last one. It never throws: a missing or corrupt file gives a reading with status `Fault`, and the file is tried again on the next poll. Polling is an internal loop, not a command: `DevicePoller` reads every subscribed `DataFileDevice` once per interval and never publishes to the `CommandBus`, so polls are not written to `CommandEvents`. It takes the same device gate as a command, so a poll cannot read a device while a command is changing it. The interval is owned by the polling loop: `DevicePoller.DefaultInterval` is 1 second, matching the one-second timestamps in the bundled data files, and there is no API setting for it. One faulted device does not stop the others. Each poll bumps the registry version, so the readings reach the frontend through the normal SignalR `devicesChanged` push. Each device's DTO carries `status` and `lastReading`.
+
 ### Tier 2: Adding commands for the device
 
 The properties that each device have are affected by commands which are published to `SCADAHMI Project/src/controllers/CommandBus.cs`. As of writing this, the command bus being used is syncrhonous. When it will be changed to asynchronous? Who knows, if ever.
@@ -541,7 +642,7 @@ There is one envelope for every POST, so you never need to go digging through th
 
 | Endpoint | `payload` |
 |---|---|
-| `POST /api/devices/create` | `{ "$type": "helloDevice", "message": "..." }` or `{ "$type": "lights", "minimumBrightness": 10, "maximumBrightness": 100, "red": 255, "green": 255, "blue": 255 }` |
+| `POST /api/devices/create` | `{ "$type": "helloDevice", "message": "..." }` or `{ "$type": "lights", "minimumBrightness": 10, "maximumBrightness": 100, "red": 255, "green": 255, "blue": 255 }`, `{ "$type": "stereoSpeaker", "position": "Center", "maxVolume": 80 }`, `{ "$type": "projector" }`, `{ "$type": "airConditioner", "targetTemperature": 21 }`, `{ "$type": "motionSensor" }` |
 | `POST /api/devices/remove` | `{ "$type": "lights", "guid": "..." }` — use the removed device's own discriminator |
 | `POST /api/commands/set-message` | `{ "messages": { "<guid>": "new text" } }` |
 | `POST /api/commands/set-lights-rgb` | `{ "lights": ["<guid>"], "green": 10 }` — only the channels you supply change |
@@ -573,4 +674,4 @@ async function postJson(url, body, label) {
 
 Two things that are easy to get wrong: devices are addressed by `device.guid` (there is no `device.id`), and the Remove button must forward that device's own `$type`. Hardcoding `"helloDevice"` there works right up until the first time you try to remove a Lights device.
 
-Finally, after any change to `app.js`, bump the cache-busting query in `index.html` (`app.js?v=5` as of writing this), otherwise the browser will happily keep serving the old script and you will spend a while wondering why nothing changed.
+Finally, after any change to `app.js`, bump the cache-busting query in `index.html` (`app.js?v=7` as of writing this), otherwise the browser will happily keep serving the old script and you will spend a while wondering why nothing changed.

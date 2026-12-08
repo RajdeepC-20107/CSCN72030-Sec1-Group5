@@ -19,6 +19,10 @@ public static class DeviceStateDtoFactory
     {
         HelloDevice hello => new HelloDeviceStateDto(hello),
         Lights lights => new LightsStateDto(lights),
+        StereoSpeaker speaker => new StereoSpeakerStateDto(speaker),
+        Projector projector => new ProjectorStateDto(projector),
+        AirConditioner ac => new AirConditionerStateDto(ac),
+        MotionSensor sensor => new MotionSensorStateDto(sensor),
         _ => 
             throw new NotSupportedException($"No wire type for {device.GetType().Name}.")
     };

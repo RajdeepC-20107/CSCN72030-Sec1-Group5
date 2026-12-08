@@ -13,7 +13,7 @@ public class LightsManager : IDeviceManager<Lights, CreateLightsArgs>
     public static Lights? CreateDevice(CreateLightsArgs args, DeviceRegistry? registry = null)
     {
         registry ??= DeviceRegistry.Instance;
-        Lights device = new();
+        Lights device = new(args.DataFilePath);
         device.Red = args.Red ?? device.Red;
         device.Green = args.Green ?? device.Green;
         device.Blue = args.Blue ?? device.Blue;
@@ -68,6 +68,26 @@ public class LightsManager : IDeviceManager<Lights, CreateLightsArgs>
         CommandBus.Publish(
             new SetLightsRGBCommand(),
             new SetLightsRGBCommandArgs(lights, red, green, blue),
+            registry
+        );
+    }
+
+    /// <summary>
+    /// Sets the level of each light, in percent. A level outside 0 to 100
+    /// is refused. A level outside the light's own minimum and maximum is
+    /// held at the nearest of them.
+    /// </summary>
+    /// <param name="lightBrightness">Each light with the level to give it.</param>
+    /// <param name="registry"></param>
+    public static void SetBrightness(
+        List<(Lights, double)> lightBrightness,
+        DeviceRegistry? registry = null
+    )
+    {
+        registry ??= DeviceRegistry.Instance;
+        CommandBus.Publish(
+            new SetLightsBrightnessCommand(),
+            new SetLightsBrightnessCommandArgs(lightBrightness),
             registry
         );
     }

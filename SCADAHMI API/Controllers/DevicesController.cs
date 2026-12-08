@@ -48,6 +48,20 @@ public class DevicesController(
                     lights.Red, lights.Green, lights.Blue
                 ), registry
             ),
+            CreateStereoSpeakerPayload speaker => TryParsePosition(speaker.Position, out StereoSpeaker.SpeakerPosition position)
+                ? StereoSpeakerManager.CreateDevice(
+                    new CreateStereoSpeakerArgs(position, speaker.MaxVolume), registry
+                )
+                : null,
+            CreateProjectorPayload => ProjectorManager.CreateDevice(
+                new CreateProjectorArgs(), registry
+            ),
+            CreateAirConditionerPayload ac => AirConditionerManager.CreateDevice(
+                new CreateAirConditionerArgs(ac.TargetTemperature), registry
+            ),
+            CreateMotionSensorPayload => MotionSensorManager.CreateDevice(
+                new CreateMotionSensorArgs(), registry
+            ),
             _ => null
         };
 
@@ -97,6 +111,10 @@ public class DevicesController(
         {
             RemoveHelloDevicePayload hello => HelloDeviceManager.RemoveDevice(hello.Guid, registry),
             RemoveLightsPayload lights => LightsManager.RemoveDevice(lights.Guid, registry),
+            RemoveStereoSpeakerPayload speaker => StereoSpeakerManager.RemoveDevice(speaker.Guid, registry),
+            RemoveProjectorPayload projector => ProjectorManager.RemoveDevice(projector.Guid, registry),
+            RemoveAirConditionerPayload ac => AirConditionerManager.RemoveDevice(ac.Guid, registry),
+            RemoveMotionSensorPayload sensor => MotionSensorManager.RemoveDevice(sensor.Guid, registry),
             _ => null
         };
 
@@ -145,6 +163,22 @@ public class DevicesController(
     }
 
     /// <summary>
+    /// Parses a speaker position by name ("FrontLeft", "Center", ...).
+    /// A missing position defaults to FrontLeft; numbers are rejected.
+    /// </summary>
+    private static bool TryParsePosition(string? text, out StereoSpeaker.SpeakerPosition position)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            position = StereoSpeaker.SpeakerPosition.FrontLeft;
+            return true;
+        }
+
+        return Enum.TryParse(text.Trim(), ignoreCase: true, out position)
+            && Enum.IsDefined(position)
+            && !char.IsAsciiDigit(text.Trim()[0]);
+    }
+    
     /// Logs the request/response pair, then returns the response with the given status.
     /// </summary>
     /// <param name="request"></param>

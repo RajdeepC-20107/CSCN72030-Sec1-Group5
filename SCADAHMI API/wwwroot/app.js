@@ -11,6 +11,21 @@ const connection = new signalR.HubConnectionBuilder()
 let lastVersion = 0;
 let currentDevices = [];
 
+// Data-file devices are polled every second, so a new snapshot arrives about
+// once a second and the list is rebuilt each time. Values typed into a row's
+// inputs are kept here (keyed by guid + field) so a push does not wipe them.
+const drafts = new Map();
+let lastDeviceKey = "";
+
+// Discriminator -> label used for the data-file device types.
+const dataFileTypes = {
+    lights: "Lights",
+    stereoSpeaker: "StereoSpeaker",
+    projector: "Projector",
+    airConditioner: "AirConditioner",
+    motionSensor: "MotionSensor"
+};
+
 const statusBadge = document.getElementById("connectionStatus");
 const versionLabel = document.getElementById("version");
 const sourceLabel = document.getElementById("lastSource");
@@ -50,11 +65,76 @@ async function start() {
     }
 }
 
+// Creates an input whose value survives snapshot rebuilds while it is being edited.
+function draftInput(device, field, value, attributes) {
+    const key = `${device.guid}:${field}`;
+    const input = document.createElement("input");
+    Object.assign(input, attributes);
+    input.dataset.draftKey = key;
+    input.value = drafts.has(key) ? drafts.get(key) : (value ?? "");
+    input.addEventListener("input", () => drafts.set(key, input.value));
+    return input;
+}
+
+function clearDrafts(guid) {
+    for (const key of [...drafts.keys()]) {
+        if (key.startsWith(`${guid}:`)) drafts.delete(key);
+    }
+}
+
+function formatNumber(value, digits = 1) {
+    return typeof value === "number" ? value.toFixed(digits) : "-";
+}
+
+// The status pill and the last reading line shared by every data-file device.
+function appendReading(info, nameLine, device) {
+    const status = device.status ?? "Ok";
+    const pill = document.createElement("span");
+    pill.className = `device-status ${status.toLowerCase()}`;
+    pill.textContent = status;
+    nameLine.append(pill);
+
+    const line = document.createElement("span");
+    line.className = "device-reading";
+    const reading = device.lastReading;
+
+    if (!reading) {
+        line.textContent = "No reading yet";
+    } else if (reading.status === "Fault") {
+        line.classList.add("fault");
+        line.textContent = `Fault: ${reading.detail ?? "unknown error"}`;
+    } else {
+        const time = new Date(reading.timestamp).toLocaleTimeString();
+        line.textContent = `Last reading ${formatNumber(reading.value)} ${reading.unit} at ${time} (${reading.status})`;
+    }
+
+    info.append(line);
+}
+
+function appendProps(info, text) {
+    const props = document.createElement("span");
+    props.className = "device-props";
+    props.textContent = text;
+    info.append(props);
+}
+
 function renderSnapshot(snapshot, source) {
     lastVersion = snapshot.version ?? 0;
     currentDevices = snapshot.devices ?? [];
     versionLabel.textContent = lastVersion;
     sourceLabel.textContent = source;
+
+    // Remember which input had focus so it can be focused again after the rebuild.
+    const focused = document.activeElement?.dataset?.draftKey;
+    const selection = focused
+        ? [document.activeElement.selectionStart, document.activeElement.selectionEnd]
+        : null;
+
+    // Forget drafts of devices that no longer exist.
+    const liveGuids = new Set(currentDevices.map(d => d.guid));
+    for (const key of [...drafts.keys()]) {
+        if (!liveGuids.has(key.split(":")[0])) drafts.delete(key);
+    }
 
     deviceList.replaceChildren();
 
@@ -68,7 +148,7 @@ function renderSnapshot(snapshot, source) {
 
     for (const device of snapshot.devices) {
         const row = document.createElement("li");
-        if (device.$type === "lights") row.className = "lights";
+        if (device.$type in dataFileTypes) row.className = "lights";
 
         const info = document.createElement("div");
         info.className = "device-info";
@@ -92,7 +172,10 @@ function renderSnapshot(snapshot, source) {
             nameLine.append(swatch, name);
             info.append(nameLine);
         } else {
-            info.append(name);
+            const nameLine = document.createElement("div");
+            nameLine.className = "device-name-line";
+            nameLine.append(name);
+            info.append(nameLine);
         }
 
         const id = document.createElement("span");
@@ -101,40 +184,40 @@ function renderSnapshot(snapshot, source) {
 
         info.append(id);
 
+        if (device.$type in dataFileTypes) {
+            appendReading(info, info.querySelector(".device-name-line"), device);
+        }
+
         const controls = document.createElement("div");
         controls.className = "device-controls";
 
         if (device.$type === "helloDevice") {
-            const input = document.createElement("input");
-            input.type = "text";
-            input.className = "device-input";
-            input.value = device.message;
+            const input = draftInput(device, "message", device.message, {
+                type: "text", className: "device-input"
+            });
             input.setAttribute("aria-label", `Message for device ${device.guid}`);
 
             const setButton = document.createElement("button");
             setButton.className = "small";
             setButton.textContent = "Set";
-            setButton.addEventListener("click", () =>
-                sendMessages({ [device.guid]: input.value }, `Set ${device.guid.substring(0, 8)}`));
+            setButton.addEventListener("click", () => {
+                drafts.delete(`${device.guid}:message`);
+                sendMessages({ [device.guid]: input.value }, `Set ${device.guid.substring(0, 8)}`);
+            });
 
             controls.append(input, setButton);
         } else if (device.$type === "lights") {
-            const props = document.createElement("span");
-            props.className = "device-props";
-            props.textContent =
+            appendProps(info,
+                `brightness ${formatNumber(device.brightness)}% ` +
+                `(range ${device.minimumBrightness}-${device.maximumBrightness}) · ` +
                 `RGB ${device.red},${device.green},${device.blue} · ` +
-                `brightness ${device.minimumBrightness}-${device.maximumBrightness} · ` +
-                `dimmed: ${device.isDimmed ? "yes" : "no"}`;
-            info.append(props);
+                `dimmed: ${device.isDimmed ? "yes" : "no"}`);
 
             const rgbInputs = {};
             for (const channel of ["red", "green", "blue"]) {
-                const input = document.createElement("input");
-                input.type = "number";
-                input.min = "0";
-                input.max = "255";
-                input.className = "rgb-input";
-                input.value = device[channel];
+                const input = draftInput(device, channel, device[channel], {
+                    type: "number", min: "0", max: "255", className: "rgb-input"
+                });
                 input.setAttribute("aria-label", `${channel} for device ${device.guid}`);
                 rgbInputs[channel] = input;
             }
@@ -142,13 +225,34 @@ function renderSnapshot(snapshot, source) {
             const setRgbButton = document.createElement("button");
             setRgbButton.className = "small";
             setRgbButton.textContent = "Set RGB";
-            setRgbButton.addEventListener("click", () => setLightsRGB(device.guid, {
-                red: rgbInputs.red.value,
-                green: rgbInputs.green.value,
-                blue: rgbInputs.blue.value
-            }));
+            setRgbButton.addEventListener("click", () => {
+                const channels = {
+                    red: rgbInputs.red.value,
+                    green: rgbInputs.green.value,
+                    blue: rgbInputs.blue.value
+                };
+                clearDrafts(device.guid);
+                setLightsRGB(device.guid, channels);
+            });
 
             controls.append(rgbInputs.red, rgbInputs.green, rgbInputs.blue, setRgbButton);
+        } else if (device.$type === "stereoSpeaker") {
+            appendProps(info,
+                `${device.position} · volume ${formatNumber(device.volume)}% ` +
+                `(max ${formatNumber(device.maxVolume, 0)}%) · balance ${formatNumber(device.balance)}`);
+        } else if (device.$type === "projector") {
+            appendProps(info,
+                `power: ${device.powerOn ? "on" : "off"} · brightness ${formatNumber(device.brightness)}% · ` +
+                `focus ${formatNumber(device.focus, 0)} · ` +
+                `keystone ${formatNumber(device.keystoneHorizontal, 0)}°/${formatNumber(device.keystoneVertical, 0)}°`);
+        } else if (device.$type === "airConditioner") {
+            appendProps(info,
+                `room ${formatNumber(device.temperature)} °C · target ${formatNumber(device.targetTemperature)} °C · ` +
+                `mode ${device.mode}`);
+        } else if (device.$type === "motionSensor") {
+            const seats = device.occupiedSeats ?? [];
+            appendProps(info,
+                seats.length === 0 ? "No seats occupied" : `Occupied seats: ${seats.join(", ")}`);
         } else {
             const label = document.createElement("span");
             label.className = "empty";
@@ -170,7 +274,21 @@ function renderSnapshot(snapshot, source) {
         deviceList.appendChild(row);
     }
 
-    log(`Snapshot v${lastVersion} received via ${source} (${snapshot.devices.length} device(s)).`);
+    if (focused) {
+        const again = deviceList.querySelector(`[data-draft-key="${CSS.escape(focused)}"]`);
+        if (again) {
+            again.focus();
+            if (selection && again.type === "text") again.setSelectionRange(...selection);
+        }
+    }
+
+    // Readings arrive every second, so only log when the device list itself
+    // changes (or when the user polled by hand) to keep the log readable.
+    const deviceKey = currentDevices.map(d => d.guid).join(",");
+    if (deviceKey !== lastDeviceKey || source === "poll") {
+        lastDeviceKey = deviceKey;
+        log(`Snapshot v${lastVersion} received via ${source} (${snapshot.devices.length} device(s)).`);
+    }
 }
 
 function newRequestId() {
@@ -227,6 +345,43 @@ async function createLights() {
     if (Object.values(payload).some(value => Number.isNaN(value))) return;
 
     await postJson("/api/devices/create", { payload }, "Create Lights");
+}
+
+function readOptionalDecimal(id, min, max) {
+    const raw = document.getElementById(id).value.trim();
+    if (raw === "") return null;
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value < min || value > max) {
+        log(`${id} must be a number between ${min} and ${max}.`);
+        return NaN;
+    }
+    return value;
+}
+
+async function createSpeaker() {
+    const payload = {
+        $type: "stereoSpeaker",
+        position: document.getElementById("createSpeakerPosition").value,
+        maxVolume: readOptionalDecimal("createSpeakerMaxVolume", 0, 100)
+    };
+    if (Number.isNaN(payload.maxVolume)) return;
+
+    await postJson("/api/devices/create", { payload }, `Create ${payload.position} speaker`);
+}
+
+async function createAirConditioner() {
+    const targetTemperature = readOptionalDecimal("createAcTarget", 0, 40);
+    if (Number.isNaN(targetTemperature)) return;
+
+    await postJson(
+        "/api/devices/create",
+        { payload: { $type: "airConditioner", targetTemperature } },
+        "Create AirConditioner"
+    );
+}
+
+async function createSimpleDevice($type) {
+    await postJson("/api/devices/create", { payload: { $type } }, `Create ${dataFileTypes[$type]}`);
 }
 
 async function removeDevice(device) {
@@ -312,6 +467,10 @@ async function checkChanges() {
 
 document.getElementById("createButton").addEventListener("click", createDevice);
 document.getElementById("createLightsButton").addEventListener("click", createLights);
+document.getElementById("createSpeakerButton").addEventListener("click", createSpeaker);
+document.getElementById("createAcButton").addEventListener("click", createAirConditioner);
+document.getElementById("createProjectorButton").addEventListener("click", () => createSimpleDevice("projector"));
+document.getElementById("createMotionSensorButton").addEventListener("click", () => createSimpleDevice("motionSensor"));
 document.getElementById("setButton").addEventListener("click", setMessage);
 document.getElementById("printButton").addEventListener("click", printMessages);
 document.getElementById("checkButton").addEventListener("click", checkChanges);

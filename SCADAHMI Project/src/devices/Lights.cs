@@ -4,11 +4,35 @@ namespace SCADAHMI_Project;
 
 /// <summary>
 /// Device representing any form of lights.
+/// Data file value: light level in percent (0 = off, 100 = full brightness).
 /// </summary>
-public class Lights : Device
+public class Lights : DataFileDevice
 {
+    /// <summary>Parameterized constructor for a Lights object.</summary>
+    /// <param name="dataFilePath">The data file to read. Defaults to the bundled lights.csv.</param>
+    public Lights(string? dataFilePath = null)
+        : base(dataFilePath ?? DataFilePaths.Lights) { }
+
     public override string Name { get; set; } = nameof(Lights);
+
+    /// <summary>
+    /// The current light level in percent, from the data file.
+    /// It is kept between MinimumBrightness and MaximumBrightness.
+    /// </summary>
+    public double Brightness { get; private set; } = 100;
     
+    /// <summary>
+    /// The level the lights have been asked to be at, in percent. The data
+    /// file overwrites <see cref="Brightness"/> on every poll, so the level
+    /// set by the operator or by the automatic rules is kept here.
+    /// It is held between MinimumBrightness and MaximumBrightness.
+    /// </summary>
+    public double TargetBrightness
+    {
+        get;
+        set => field = Math.Clamp(value, MinimumBrightness, MaximumBrightness);
+    } = 100;
+
     /// <summary>
     /// Whether the lights have been dimmed or not.
     /// </summary>
@@ -65,4 +89,9 @@ public class Lights : Device
     /// The blue value of the light in RGB.
     /// </summary>
     public byte Blue { get; set; } = 255;
+
+    protected override void OnSample(DeviceReading reading)
+    {
+        Brightness = Math.Clamp(reading.Value, MinimumBrightness, MaximumBrightness);
+    }
 }
