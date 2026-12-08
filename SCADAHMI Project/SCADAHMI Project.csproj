@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
   <PropertyGroup>
     <OutputType>Library</OutputType>
     <TargetFramework>net10.0</TargetFramework>
@@ -12,6 +14,24 @@
        (and to any project that references this one) so DataFilePaths can find them. -->
   <ItemGroup>
     <None Update="data\**\*.csv" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- The native macOS library (MediaRemote playback control). Referencing the
+       project makes MSBuild build it first, which runs cmake; its output is not
+       used as a .NET reference. -->
+  <ItemGroup>
+    <ProjectReference Include="../SCADAHMI Integrations/SCADAHMI Integrations.csproj"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <!-- The built dylib is copied next to this assembly, and so, like the data
+       files above, next to every project that references this one (the API and
+       the tests). The runtime finds it there when SCADAHMI_macOS is imported. -->
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+    <None Include="../SCADAHMI Integrations/build/macos/libSCADAHMI_macOS.dylib"
+          Link="libSCADAHMI_macOS.dylib"
+          CopyToOutputDirectory="PreserveNewest"
+          Visible="false" />
   </ItemGroup>
 
 </Project>

@@ -13,4 +13,11 @@ public interface IDeviceClient
     /// </summary>
     /// <param name="snapshot"></param>
     Task DevicesChanged(DeviceSnapshotDto snapshot);
+
+    /// <summary>
+    /// Receives the playback state after connecting and whenever it changes
+    /// (track, play/pause, player, or a jump in position).
+    /// </summary>
+    /// <param name="state"></param>
+    Task PlaybackChanged(PlaybackStateDto state);
 }

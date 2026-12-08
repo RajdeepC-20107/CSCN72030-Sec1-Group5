@@ -19,6 +19,10 @@ dotnet tool install --global dotnet-ef --version 10.0.14
 
 `dotnet-ef` is only needed when you create a new migration; the API applies existing ones on startup.
 
+**Playback control (macOS only)**
+
+Playback control uses a small native library, so building on a Mac also needs CMake and the Xcode command line tools (`brew install cmake`, `xcode-select --install`). On other systems the API still runs; playback requests just report "Unsupported".
+
 ### Run the webpage
 
 From the terminal, with the entire project folder as the directory, run 
@@ -26,6 +30,28 @@ From the terminal, with the entire project folder as the directory, run
 local host link at http://localhost:5207. The port comes from `SCADAHMI API/Properties/launchSettings.json`.
 
 The first run also creates `SCADAHMI API/absolute-cinema.db` and applies the migrations; see [Event logging](#event-logging) below.
+
+## Playback control
+
+Playback controls whatever app macOS considers the now-playing app (Music, Spotify, a browser tab, ...). It never sends keyboard or media-key events: it calls Apple's private MediaRemote framework directly.
+
+**macOS version.** Direct MediaRemote access works up to macOS 15.3. From 15.4 Apple blocks it, and every playback request then fails with `Unsupported`. Do not update the demo machine past 15.3.
+
+**Endpoints**
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/commands/playback` | Controls playback. `payload`: `{ "action": "Play" }`. Actions: `Play`, `Pause`, `TogglePlayPause`, `NextTrack`, `PreviousTrack`, `Seek` (with `"positionSeconds": 90`). `"devices": ["<guid>"]` is optional; leave it out to control every playback device. |
+| `GET /api/playback` | The current state: `status`, `error`, `hasPlayer`, `isPlaying`, `title`, `artist`, `album`, `bundleId`, `elapsedSeconds`, `durationSeconds`, `playbackRate`, `capturedAt`. |
+| SignalR `playbackChanged` | The same state, pushed on connect, when anything but the moving position changes, when the position jumps (a seek), and right after a command. The server also checks once a second, so changes made by hand in the player are pushed too. |
+
+`POST /api/commands/playback` succeeds only when the player did what was asked: Play and Pause are checked against the real player state after being sent. A failure is an HTTP 400 whose `error` starts with the reason (`NoPlayer`, `NotConfirmed`, `Unsupported`, `Unavailable`, `Timeout`, ...). `Play` on a player that is already playing, and `Pause` on one that is already paused, succeed without sending anything. Next, Previous and Seek are sent but their result is not confirmed.
+
+`POST /api/show/start` plays and dims the lights; `POST /api/show/end` pauses and brings the lights back. The show changes state even if playback fails; the playback problem is then returned in the response's `error` field as a warning.
+
+The playback device is not part of `GET /api/devices` or the `devicesChanged` snapshot, because its state is live, not registry state.
+
+**The native library.** `SCADAHMI Integrations/native/macos/MediaRemote.mm` is built into `libSCADAHMI_macOS.dylib` by CMake. `SCADAHMI Project` references the Integrations project, so building the Project, the API or the tests builds the dylib first and copies it next to the assembly. If the API logs "Playback control is not available" at startup, the log line says why.
 
 ## Event logging
 
@@ -673,6 +699,7 @@ There is one envelope for every POST, so you never need to go digging through th
 | `POST /api/commands/set-message` | `{ "messages": { "<guid>": "new text" } }` |
 | `POST /api/commands/set-lights-rgb` | `{ "lights": ["<guid>"], "green": 10 }` — only the channels you supply change |
 | `POST /api/commands/print-messages` | omit `payload` entirely |
+| `POST /api/commands/playback` | `{ "action": "Play" }` — see [Playback control](#playback-control) |
 
 There are copy-pasteable samples for all of these in `SCADAHMI API.http`.
 

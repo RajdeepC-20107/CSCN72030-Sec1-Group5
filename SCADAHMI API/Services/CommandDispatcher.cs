@@ -38,6 +38,8 @@ public sealed class CommandDispatcher(DeviceRegistry registry)
             SetProjectorBrightness(projectorBrightness),
         SetAirConditionerTargetRequest airConditionerTarget =>
             SetAirConditionerTarget(airConditionerTarget),
+        PlaybackCommandRequest playback =>
+            ControlPlayback(playback),
         _ => 
             new ApiResponse(
                 Normalize(request.RequestId),
@@ -411,6 +413,87 @@ public sealed class CommandDispatcher(DeviceRegistry registry)
         {
             return new ApiResponse(requestId, false, Error: ex.Message);
         }
+    }
+
+    /// <summary>
+    /// Dispatches the AudioPlaybackCommand. Succeeds only when every targeted
+    /// playback device reports that the player did what was asked.
+    /// </summary>
+    /// <param name="request"></param>
+    /// <returns>An API response concerning the success or failure of the command dispatch.</returns>
+    private ApiResponse ControlPlayback(PlaybackCommandRequest request)
+    {
+        string requestId = Normalize(request.RequestId);
+
+        if (request.Payload is null)
+        {
+            return new ApiResponse(requestId, false, Error: "payload must not be empty.");
+        }
+
+        if (!TryParseAction(request.Payload.Action, out AudioPlaybackAction action))
+        {
+            return new ApiResponse(
+                requestId,
+                false,
+                Error: "The action must be one of: "
+                    + string.Join(", ", Enum.GetNames<AudioPlaybackAction>()) + ".");
+        }
+
+        if (action == AudioPlaybackAction.Seek
+            && (request.Payload.PositionSeconds is not double position
+                || !double.IsFinite(position)
+                || position < 0))
+        {
+            return new ApiResponse(
+                requestId, false, Error: "Seek needs positionSeconds of 0 or more.");
+        }
+
+        List<Guid> targets = request.Payload.Devices is { Count: > 0 }
+            ? [.. request.Payload.Devices]
+            : [.. registry.GetDevicesOfType<AudioPlayback>().Select(d => d.Guid)];
+
+        if (targets.Count == 0)
+        {
+            return new ApiResponse(requestId, false, Error: "No playback device is registered.");
+        }
+
+        try
+        {
+            PlaybackOutcome outcome = new();
+
+            CommandBus.Publish(
+                new AudioPlaybackCommand(),
+                new AudioPlaybackCommandArgs(
+                    targets, action, request.Payload.PositionSeconds, outcome),
+                registry
+            );
+
+            PlaybackResult? failure = outcome.FirstFailure;
+
+            return failure is null
+                ? new ApiResponse(requestId, true)
+                : new ApiResponse(
+                    requestId,
+                    false,
+                    Error: $"{failure.Status}: {failure.Message}");
+        }
+        catch (Exception ex)
+        {
+            return new ApiResponse(requestId, false, Error: ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Parses an action by name; numbers and unknown names are rejected.
+    /// </summary>
+    private static bool TryParseAction(string? text, out AudioPlaybackAction action)
+    {
+        action = default;
+
+        return !string.IsNullOrWhiteSpace(text)
+            && !char.IsAsciiDigit(text.Trim()[0])
+            && Enum.TryParse(text.Trim(), ignoreCase: true, out action)
+            && Enum.IsDefined(action);
     }
 
     private static bool IsPercent(double value) =>

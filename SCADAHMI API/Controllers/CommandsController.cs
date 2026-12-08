@@ -18,7 +18,8 @@ namespace SCADAHMI_API.Controllers;
 public class CommandsController(
     CommandDispatcher dispatcher,
     DeviceRegistry registry,
-    EventLogService eventLog
+    EventLogService eventLog,
+    PlaybackStateService playbackState
 ) : ControllerBase
 {
     [HttpPost("rename-device")]
@@ -60,6 +61,22 @@ public class CommandsController(
     [HttpPost("set-ac-target")]
     public IActionResult SetAirConditionerTarget(SetAirConditionerTargetRequest request)
         => StandardDispatch(request);
+
+    /// <summary>
+    /// Controls playback (play, pause, toggle, next, previous, seek).
+    /// A failure to actually control the player is reported as HTTP 400 with
+    /// the reason in the response; success means the player did what was asked.
+    /// </summary>
+    [HttpPost("playback")]
+    public IActionResult Playback(PlaybackCommandRequest request)
+    {
+        IActionResult result = StandardDispatch(request);
+
+        // Tell SignalR clients right away instead of at the next one-second check.
+        _ = Task.Run(() => playbackState.PublishIfChangedAsync());
+
+        return result;
+    }
 
     /// <summary>
     /// This method exists since every HttpPost was the same.

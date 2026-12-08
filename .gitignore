@@ -22,6 +22,9 @@ mono_crash.*
 [Dd]ebugPublic/
 [Rr]elease/
 [Rr]eleases/
+[Bb]uild/
+[Nn]ative/
+[Bb]in/
 
 [Dd]ebug/x64/
 [Dd]ebugPublic/x64/

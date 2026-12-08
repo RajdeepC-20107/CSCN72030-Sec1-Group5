@@ -13,10 +13,13 @@ namespace SCADAHMI_API.Hubs;
 /// have to wait for the next version change; all later broadcasts are done
 /// by DeviceStateNotifier instead.
 /// </summary>
-public class ScadaHub(DeviceRegistry registry) : Hub<IDeviceClient>
+public class ScadaHub(
+    DeviceRegistry registry,
+    PlaybackStateService playbackState) : Hub<IDeviceClient>
 {
     /// <summary>
-    /// Sends the current snapshot to the newly connected client only.
+    /// Sends the current device snapshot and the current playback state to
+    /// the newly connected client only.
     /// </summary>
     public override async Task OnConnectedAsync()
     {
@@ -24,6 +27,7 @@ public class ScadaHub(DeviceRegistry registry) : Hub<IDeviceClient>
             DeviceSnapshotFactory.Create(registry, registry.Version);
 
         await Clients.Caller.DevicesChanged(snapshot);
+        await Clients.Caller.PlaybackChanged(playbackState.GetState());
         await base.OnConnectedAsync();
     }
 }

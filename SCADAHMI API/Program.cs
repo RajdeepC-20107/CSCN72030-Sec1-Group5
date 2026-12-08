@@ -62,6 +62,11 @@ builder.Services.AddSingleton<CommandDispatcher>();
 builder.Services.AddSingleton(sp => new LightingAutomation(sp.GetRequiredService<DeviceRegistry>()));
 builder.Services.AddSingleton<DeviceStateNotifier>();
 
+// Playback: controls the now-playing app and pushes its state to clients
+builder.Services.AddSingleton<IPlaybackController>(_ => PlaybackControllerFactory.CreateDefault());
+builder.Services.AddSingleton<PlaybackStateService>();
+builder.Services.AddHostedService<PlaybackStateWorker>();
+
 // Event logging
 builder.Services.AddSingleton<EventLogQueue>();
 builder.Services.AddSingleton<EventLogService>();
@@ -78,6 +83,32 @@ using (IServiceScope scope = app.Services.CreateScope())
     AppDbContext db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     db.Database.Migrate();
 }
+
+IPlaybackController playbackController = app.Services.GetRequiredService<IPlaybackController>();
+AudioPlayback audioPlayback = new(playbackController);
+
+app.Services.GetRequiredService<DeviceRegistry>().Subscribe(audioPlayback);
+
+// Say at startup whether playback control can work here, instead of leaving
+// the first Start Show to find out.
+PlaybackResult playbackProbe = playbackController.TryGetState(out _);
+if (playbackProbe.Succeeded)
+{
+    app.Logger.LogInformation("Playback control is available.");
+}
+else
+{
+    app.Logger.LogWarning(
+        "Playback control is not available: {Status}: {Message}",
+        playbackProbe.Status,
+        playbackProbe.Message
+    );
+}
+
+Console.WriteLine(
+    $"All registered devices: {app.Services.GetRequiredService<DeviceRegistry>().GetDevicesOfType<Device>().Count()}"
+);
+
 
 // Swagger UI
 if (app.Environment.IsDevelopment())

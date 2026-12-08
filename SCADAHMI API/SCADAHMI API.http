@@ -150,3 +150,66 @@ Content-Type: application/json
   "requestId": "demo-create-motion",
   "payload": { "$type": "motionSensor" }
 }
+
+### Playback: play
+POST {{SCADAHMI_API_HostAddress}}/api/commands/playback
+Content-Type: application/json
+
+{
+  "requestId": "demo-playback-play",
+  "payload": { "action": "Play" }
+}
+
+### Playback: pause
+POST {{SCADAHMI_API_HostAddress}}/api/commands/playback
+Content-Type: application/json
+
+{
+  "requestId": "demo-playback-pause",
+  "payload": { "action": "Pause" }
+}
+
+### Playback: toggle
+POST {{SCADAHMI_API_HostAddress}}/api/commands/playback
+Content-Type: application/json
+
+{
+  "requestId": "demo-playback-toggle",
+  "payload": { "action": "TogglePlayPause" }
+}
+
+### Playback: next track
+POST {{SCADAHMI_API_HostAddress}}/api/commands/playback
+Content-Type: application/json
+
+{
+  "requestId": "demo-playback-next",
+  "payload": { "action": "NextTrack" }
+}
+
+### Playback: previous track
+POST {{SCADAHMI_API_HostAddress}}/api/commands/playback
+Content-Type: application/json
+
+{
+  "requestId": "demo-playback-previous",
+  "payload": { "action": "PreviousTrack" }
+}
+
+### Playback: seek to 90 seconds
+POST {{SCADAHMI_API_HostAddress}}/api/commands/playback
+Content-Type: application/json
+
+{
+  "requestId": "demo-playback-seek",
+  "payload": { "action": "Seek", "positionSeconds": 90 }
+}
+
+### Playback: current state
+GET {{SCADAHMI_API_HostAddress}}/api/playback
+
+### Show: start (plays and dims the lights)
+POST {{SCADAHMI_API_HostAddress}}/api/show/start
+
+### Show: end (pauses and restores the lights)
+POST {{SCADAHMI_API_HostAddress}}/api/show/end

@@ -1,0 +1,31 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+</PropertyGroup>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>SCADAHMI_Integrations</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+    <Target Name="BuildMacOSNative"
+        BeforeTargets="Build"
+        Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+
+    <Exec Command="cmake -S &quot;$(MSBuildProjectDirectory)/native/macos&quot; -B &quot;$(MSBuildProjectDirectory)/build/macos&quot; -DCMAKE_OSX_ARCHITECTURES=&quot;arm64;x86_64&quot;" />
+
+    <Exec Command="cmake --build &quot;$(MSBuildProjectDirectory)/build/macos&quot; --config Release" />
+
+</Target>
+
+<Target Name="CopyMacOSNative"
+        AfterTargets="Build"
+        Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+
+    <Copy
+        SourceFiles="$(MSBuildProjectDirectory)/build/macos/libSCADAHMI_macOS.dylib"
+        DestinationFolder="$(TargetDir)" />
+
+</Target>
+</Project>

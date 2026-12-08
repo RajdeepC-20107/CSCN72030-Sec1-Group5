@@ -11,7 +11,9 @@ namespace SCADAHMI_API.Services;
 public static class DeviceSnapshotFactory
 {
     /// <summary>
-    /// Creates a versioned snapshot of every subscribed device.
+    /// Creates a versioned snapshot of every subscribed device except playback
+    /// devices, whose live state is served by the playback endpoint and push
+    /// instead of the registry snapshot.
     /// </summary>
     /// <param name="registry"></param>
     /// <param name="version"></param>
@@ -20,6 +22,7 @@ public static class DeviceSnapshotFactory
         new(
             version,
             registry.GetDevices()
+                .Where(device => device is not AudioPlayback)
                 .Select(DeviceStateDtoFactory.Create)
                 .ToList()
         );
