@@ -27,7 +27,7 @@ public class DeviceRegistry
     /// <summary>
     /// Raised whenever the registry revision advances. Any mutation that
     /// calls <see cref="MarkChanged"/> automatically notifies listeners,
-    /// regardless of which command or manager performed it.
+    /// regardless of whether a command, a manager, or the device poll performed it.
     /// </summary>
     public event EventHandler<int>? Changed;
 

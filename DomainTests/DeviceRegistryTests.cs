@@ -2,24 +2,31 @@
 
 using SCADAHMI_Project;
 
+/// <summary>
+/// Test class to verify the functionality of the
+/// device registry.
+/// </summary>
 [TestClass]
 public sealed class DeviceRegistryTests
 {
+    /// <summary>
+    /// Subscribing hello devices with a duplicate should keep each device only
+    /// once.
+    /// </summary>
     [TestMethod]
     public void SubscribeHelloDevices()
     {
         // Arrange
         DeviceRegistry deviceRegistry = new();
-        HelloDevice helloDevice1 = new();
-        HelloDevice helloDevice2 = new();
+        HelloDevice helloDevice1 = new(); //Used in assert
+        HelloDevice helloDevice2 = new(); //Used in assert
         int expectedListCount = 2;
 
         // Act
         deviceRegistry.Subscribe(helloDevice1);
         deviceRegistry.Subscribe(helloDevice2);
         deviceRegistry.Subscribe(helloDevice1);
-
-        var list = deviceRegistry.GetDevicesOfType<HelloDevice>();
+        IReadOnlyList<HelloDevice> list = deviceRegistry.GetDevicesOfType<HelloDevice>();
 
         // Assert
         Assert.HasCount(expectedListCount, list);
@@ -27,6 +34,9 @@ public sealed class DeviceRegistryTests
         Assert.Contains(helloDevice2, list);
     }
 
+    /// <summary>
+    /// Unsubscribing hello devices including duplicates should remove them all.
+    /// </summary>
     [TestMethod]
     public void UnsubscribeHelloDevices()
     {
@@ -34,7 +44,6 @@ public sealed class DeviceRegistryTests
         DeviceRegistry deviceRegistry = new();
         HelloDevice helloDevice1 = new();
         HelloDevice helloDevice2 = new();
-
         deviceRegistry.Subscribe(helloDevice1);
         deviceRegistry.Subscribe(helloDevice2);
 
@@ -42,13 +51,16 @@ public sealed class DeviceRegistryTests
         deviceRegistry.Unsubscribe(helloDevice1);
         deviceRegistry.Unsubscribe(helloDevice2);
         deviceRegistry.Unsubscribe(helloDevice1);
-
-        var list = deviceRegistry.GetDevicesOfType<HelloDevice>();
+        IReadOnlyList<HelloDevice> list = deviceRegistry.GetDevicesOfType<HelloDevice>();
 
         // Assert
         Assert.IsEmpty(list);
     }
 
+    /// <summary>
+    /// Subscribing and unsubscribing with duplicate calls should bump the
+    /// version only when the set changes.
+    /// </summary>
     [TestMethod]
     public void VersionChangesOnSubscribeAndUnsubscribe()
     {
@@ -56,20 +68,29 @@ public sealed class DeviceRegistryTests
         DeviceRegistry deviceRegistry = new();
         HelloDevice helloDevice = new();
         int versionBefore = deviceRegistry.Version;
+        int expectedVersionAfterSubscribe = versionBefore + 1;
+        int expectedVersionAfterUnsubscribe = versionBefore + 2;
 
-        // Act & Assert
-        Assert.IsTrue(deviceRegistry.Subscribe(helloDevice));
-        Assert.AreEqual(versionBefore + 1, deviceRegistry.Version);
+        // Act
+        bool firstSubscribe = deviceRegistry.Subscribe(helloDevice);
+        int versionAfterFirstSubscribe = deviceRegistry.Version;
+        bool duplicateSubscribe = deviceRegistry.Subscribe(helloDevice);
+        int versionAfterDuplicateSubscribe = deviceRegistry.Version;
+        bool unsubscribe = deviceRegistry.Unsubscribe(helloDevice);
+        int versionAfterUnsubscribe = deviceRegistry.Version;
+        bool duplicateUnsubscribe = deviceRegistry.Unsubscribe(helloDevice);
+        int versionAfterDuplicateUnsubscribe = deviceRegistry.Version;
 
-        // A duplicate subscribe must not bump the revision.
-        Assert.IsFalse(deviceRegistry.Subscribe(helloDevice));
-        Assert.AreEqual(versionBefore + 1, deviceRegistry.Version);
+        // Assert: the first subscribe succeeds and a duplicate does not change the version.
+        Assert.IsTrue(firstSubscribe);
+        Assert.AreEqual(expectedVersionAfterSubscribe, versionAfterFirstSubscribe);
+        Assert.IsFalse(duplicateSubscribe);
+        Assert.AreEqual(expectedVersionAfterSubscribe, versionAfterDuplicateSubscribe);
 
-        Assert.IsTrue(deviceRegistry.Unsubscribe(helloDevice));
-        Assert.AreEqual(versionBefore + 2, deviceRegistry.Version);
-
-        // A failed unsubscribe must not bump the revision.
-        Assert.IsFalse(deviceRegistry.Unsubscribe(helloDevice));
-        Assert.AreEqual(versionBefore + 2, deviceRegistry.Version);
+        // Assert: the first unsubscribe succeeds and a duplicate does not change the version.
+        Assert.IsTrue(unsubscribe);
+        Assert.AreEqual(expectedVersionAfterUnsubscribe, versionAfterUnsubscribe);
+        Assert.IsFalse(duplicateUnsubscribe);
+        Assert.AreEqual(expectedVersionAfterUnsubscribe, versionAfterDuplicateUnsubscribe);
     }
 }

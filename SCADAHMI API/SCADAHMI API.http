@@ -110,3 +110,43 @@ Content-Type: application/json
     "guid": "00000000-0000-0000-0000-000000000000"
   }
 }
+
+### Create a StereoSpeaker (position: FrontLeft, Center, Surround or Rear)
+POST {{SCADAHMI_API_HostAddress}}/api/devices/create
+Content-Type: application/json
+
+{
+  "requestId": "demo-create-speaker",
+  "payload": {
+    "$type": "stereoSpeaker",
+    "position": "Center",
+    "maxVolume": 80
+  }
+}
+
+### Create a Projector
+POST {{SCADAHMI_API_HostAddress}}/api/devices/create
+Content-Type: application/json
+
+{
+  "requestId": "demo-create-projector",
+  "payload": { "$type": "projector" }
+}
+
+### Create an AirConditioner
+POST {{SCADAHMI_API_HostAddress}}/api/devices/create
+Content-Type: application/json
+
+{
+  "requestId": "demo-create-ac",
+  "payload": { "$type": "airConditioner", "targetTemperature": 21 }
+}
+
+### Create a MotionSensor
+POST {{SCADAHMI_API_HostAddress}}/api/devices/create
+Content-Type: application/json
+
+{
+  "requestId": "demo-create-motion",
+  "payload": { "$type": "motionSensor" }
+}

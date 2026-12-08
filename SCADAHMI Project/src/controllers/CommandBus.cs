@@ -15,16 +15,11 @@ public static class CommandBus
     private static readonly Queue<(ICommand, CommandArgs)> messageBus = [];
 
     /// <summary>
-    /// Serializes bus access so concurrent clients cannot corrupt the queue
-    /// or interleave command execution.
-    /// </summary>
-    private static readonly Lock gate = new();
-
-    /// <summary>
     /// Raised after every published command finishes, even when it changed nothing.
     /// Carries the command, its arguments, the registry, and the revision after
-    /// execution. SignalR broadcasts use DeviceRegistry.Changed instead, so this
-    /// is for observers such as logging or tests.
+    /// execution. Polling is an internal process and does not raise this event.
+    /// SignalR broadcasts use DeviceRegistry.Changed instead, so this is for
+    /// observers such as logging or tests.
     /// </summary>
     public static event EventHandler<CommandExecutedEventArgs>? CommandExecuted;
 
@@ -45,7 +40,7 @@ public static class CommandBus
         where TCommandArgs : CommandArgs
         where TCommand : IDeviceCommand<TCommandArgs>
     {
-        lock (gate)
+        lock (DeviceGate.Gate)
         {
             messageBus.Enqueue((command, commandArgs));
             (TCommand, TCommandArgs) poppedCommand = ((TCommand, TCommandArgs))messageBus.Dequeue();

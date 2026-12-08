@@ -10,10 +10,12 @@ namespace SCADAHMI_Project;
 /// <param name="Red"></param>
 /// <param name="Green"></param>
 /// <param name="Blue"></param>
+/// <param name="DataFilePath">The data file to read. Defaults to the bundled lights.csv.</param>
 public record CreateLightsArgs(
     ushort? MinimumBrightness,
     ushort? MaximumBrightness,
     byte? Red,
     byte? Green,
-    byte? Blue
+    byte? Blue,
+    string? DataFilePath = null
 ) : CreateDeviceArgs;

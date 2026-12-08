@@ -11,6 +11,10 @@ namespace SCADAHMI_API.Contracts.Requests.RemoveDevice;
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "$type")]
 [JsonDerivedType(typeof(RemoveHelloDevicePayload), "helloDevice")]
 [JsonDerivedType(typeof(RemoveLightsPayload), "lights")]
+[JsonDerivedType(typeof(RemoveStereoSpeakerPayload), "stereoSpeaker")]
+[JsonDerivedType(typeof(RemoveProjectorPayload), "projector")]
+[JsonDerivedType(typeof(RemoveAirConditionerPayload), "airConditioner")]
+[JsonDerivedType(typeof(RemoveMotionSensorPayload), "motionSensor")]
 public abstract record RemoveDevicePayload(
     Guid Guid
 );
