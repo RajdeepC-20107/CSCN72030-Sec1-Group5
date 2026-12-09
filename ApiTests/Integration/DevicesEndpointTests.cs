@@ -7,9 +7,10 @@ using SCADAHMI_API.Contracts.DTOs;
 namespace ApiTests.Integration;
 
 /// <summary>
-/// Test class for the /api/devices endpoints. Covers creating both device
-/// types, the discriminator and null-payload rejections, removing devices,
-/// and the since-based snapshot response.
+/// Test class for the /api/devices endpoints. Covers creating and removing
+/// every device type, the discriminator and null-payload rejections, invalid
+/// speaker positions and air-conditioner targets, and the since-based
+/// snapshot response.
 /// </summary>
 [TestCategory("Integration")]
 [TestClass]
@@ -136,6 +137,252 @@ public sealed class DevicesEndpointTests : ApiTestBase
     }
 
     /// <summary>
+    /// Creating a StereoSpeaker with null position and max volume should
+    /// return the device defaults.
+    /// </summary>
+    [TestMethod]
+    public async Task Create_StereoSpeakerWithNulls_UsesTheDeviceDefaults()
+    {
+        // Arrange
+        const string expectedPosition = "FrontLeft";
+        const double expectedMaxVolume = 100;
+        string json = """
+            {
+              "requestId": "create-speaker-nulls",
+              "payload": {
+                "$type": "stereoSpeaker",
+                "position": null,
+                "maxVolume": null
+              }
+            }
+            """;
+
+        // Act
+        HttpResponseMessage response = //Used in assert
+            await PostJsonAsync("/api/devices/create", json);
+
+        // Assert
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        JsonElement data = (await ReadJsonAsync(response)).GetProperty("data"); //Used in assert
+        Assert.AreEqual("stereoSpeaker", data.GetProperty("$type").GetString());
+        Assert.AreEqual(expectedPosition, data.GetProperty("position").GetString());
+        Assert.AreEqual(expectedMaxVolume, data.GetProperty("maxVolume").GetDouble());
+        Assert.AreEqual(0, data.GetProperty("volume").GetDouble());
+    }
+
+    /// <summary>
+    /// Creating a StereoSpeaker with a position and max volume should return
+    /// those values with the device defaults for the sampled state.
+    /// </summary>
+    [TestMethod]
+    public async Task Create_StereoSpeakerWithValues_AppliesThem()
+    {
+        // Arrange
+        const string expectedPosition = "Center";
+        const double expectedMaxVolume = 50;
+        string json = """
+            {
+              "requestId": "create-speaker-values",
+              "payload": {
+                "$type": "stereoSpeaker",
+                "position": "Center",
+                "maxVolume": 50
+              }
+            }
+            """;
+
+        // Act
+        HttpResponseMessage response = //Used in assert
+            await PostJsonAsync("/api/devices/create", json);
+
+        // Assert
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        JsonElement data = (await ReadJsonAsync(response)).GetProperty("data"); //Used in assert
+        Assert.AreEqual("stereoSpeaker", data.GetProperty("$type").GetString());
+        Assert.AreEqual("StereoSpeaker", data.GetProperty("name").GetString());
+        Assert.AreEqual(expectedPosition, data.GetProperty("position").GetString());
+        Assert.AreEqual(expectedMaxVolume, data.GetProperty("maxVolume").GetDouble());
+        Assert.AreEqual(0, data.GetProperty("volume").GetDouble());
+        Assert.IsFalse(data.TryGetProperty("lastReading", out _));
+    }
+
+    /// <summary>
+    /// Creating a Projector without arguments should return the device
+    /// defaults before any data-file sample.
+    /// </summary>
+    [TestMethod]
+    public async Task Create_ProjectorWithDefaults_ReturnsTheDefaults()
+    {
+        // Arrange
+        const double expectedTargetBrightness = 80;
+        const double expectedFocus = 50;
+        string json = """{"requestId":"create-projector","payload":{"$type":"projector"}}""";
+
+        // Act
+        HttpResponseMessage response = //Used in assert
+            await PostJsonAsync("/api/devices/create", json);
+
+        // Assert
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        JsonElement data = (await ReadJsonAsync(response)).GetProperty("data"); //Used in assert
+        Assert.AreEqual("projector", data.GetProperty("$type").GetString());
+        Assert.AreEqual("Projector", data.GetProperty("name").GetString());
+        Assert.IsFalse(data.GetProperty("powerOn").GetBoolean());
+        Assert.AreEqual(0, data.GetProperty("brightness").GetDouble());
+        Assert.AreEqual(expectedTargetBrightness, data.GetProperty("targetBrightness").GetDouble());
+        Assert.AreEqual(expectedFocus, data.GetProperty("focus").GetDouble());
+        Assert.IsFalse(data.TryGetProperty("lastReading", out _));
+    }
+
+    /// <summary>
+    /// Creating an AirConditioner without arguments should return the device
+    /// defaults before any data-file sample.
+    /// </summary>
+    [TestMethod]
+    public async Task Create_AirConditionerWithDefaults_ReturnsTheDefaults()
+    {
+        // Arrange
+        const double expectedTargetTemperature = 21;
+        string json = """
+            {"requestId":"create-ac-defaults","payload":{"$type":"airConditioner"}}
+            """;
+
+        // Act
+        HttpResponseMessage response = //Used in assert
+            await PostJsonAsync("/api/devices/create", json);
+
+        // Assert
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        JsonElement data = (await ReadJsonAsync(response)).GetProperty("data"); //Used in assert
+        Assert.AreEqual("airConditioner", data.GetProperty("$type").GetString());
+        Assert.AreEqual("AirConditioner", data.GetProperty("name").GetString());
+        Assert.AreEqual(0, data.GetProperty("temperature").GetDouble());
+        Assert.AreEqual(expectedTargetTemperature,
+            data.GetProperty("targetTemperature").GetDouble());
+        Assert.AreEqual("Off", data.GetProperty("mode").GetString());
+    }
+
+    /// <summary>
+    /// Creating an AirConditioner with a valid target should apply it and
+    /// return the device defaults for the sampled state.
+    /// </summary>
+    [TestMethod]
+    public async Task Create_AirConditionerWithTarget_AppliesIt()
+    {
+        // Arrange
+        const double expectedTargetTemperature = 19;
+        string json = """
+            {
+              "requestId": "create-ac",
+              "payload": {
+                "$type": "airConditioner",
+                "targetTemperature": 19
+              }
+            }
+            """;
+
+        // Act
+        HttpResponseMessage response = //Used in assert
+            await PostJsonAsync("/api/devices/create", json);
+
+        // Assert
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        JsonElement data = (await ReadJsonAsync(response)).GetProperty("data"); //Used in assert
+        Assert.AreEqual("airConditioner", data.GetProperty("$type").GetString());
+        Assert.AreEqual("AirConditioner", data.GetProperty("name").GetString());
+        Assert.AreEqual(0, data.GetProperty("temperature").GetDouble());
+        Assert.AreEqual(expectedTargetTemperature,
+            data.GetProperty("targetTemperature").GetDouble());
+        Assert.AreEqual("Off", data.GetProperty("mode").GetString());
+        Assert.IsFalse(data.TryGetProperty("lastReading", out _));
+    }
+
+    /// <summary>
+    /// Creating an AirConditioner with a target outside 16 to 30 C should
+    /// return 400 and register nothing.
+    /// </summary>
+    /// <param name="target">The rejected target temperature, in degrees Celsius.</param>
+    [TestMethod]
+    [DataRow(15.9)]
+    [DataRow(30.1)]
+    public async Task Create_AirConditionerWithTargetOutsideTheRange_ReturnsBadRequest(double target)
+    {
+        // Arrange
+        string json = $$$"""
+            {
+              "requestId": "create-ac-invalid",
+              "payload": {
+                "$type": "airConditioner",
+                "targetTemperature": {{{JsonSerializer.Serialize(target)}}}
+              }
+            }
+            """;
+
+        // Act
+        HttpResponseMessage response = //Used in assert
+            await PostJsonAsync("/api/devices/create", json);
+        DeviceSnapshotDto snapshot = await GetSnapshotAsync(); //Used in assert
+
+        // Assert
+        Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.IsEmpty(snapshot.Devices);
+        Assert.AreEqual(0, snapshot.Version);
+    }
+
+    /// <summary>
+    /// Creating a MotionSensor without arguments should return an empty seat
+    /// list before any data-file sample.
+    /// </summary>
+    [TestMethod]
+    public async Task Create_MotionSensor_ReturnsAnEmptySeatList()
+    {
+        // Arrange
+        string json = """{"requestId":"create-sensor","payload":{"$type":"motionSensor"}}""";
+
+        // Act
+        HttpResponseMessage response = //Used in assert
+            await PostJsonAsync("/api/devices/create", json);
+
+        // Assert
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        JsonElement data = (await ReadJsonAsync(response)).GetProperty("data"); //Used in assert
+        Assert.AreEqual("motionSensor", data.GetProperty("$type").GetString());
+        Assert.AreEqual("MotionSensor", data.GetProperty("name").GetString());
+        Assert.AreEqual(0, data.GetProperty("occupiedSeats").GetArrayLength());
+        Assert.IsFalse(data.TryGetProperty("lastReading", out _));
+    }
+
+    /// <summary>
+    /// Creating a StereoSpeaker with a position that is not exactly one of the
+    /// defined names should return 400.
+    /// </summary>
+    /// <param name="position">The rejected position text.</param>
+    [TestMethod]
+    [DataRow("Middle")]
+    [DataRow("FrontLeft,Center")]
+    [DataRow("1")]
+    public async Task Create_StereoSpeakerWithInvalidPosition_ReturnsBadRequest(string position)
+    {
+        // Arrange
+        string json = $$$"""
+            {
+              "requestId": "create-speaker-invalid",
+              "payload": {
+                "$type": "stereoSpeaker",
+                "position": {{{JsonSerializer.Serialize(position)}}}
+              }
+            }
+            """;
+
+        // Act
+        HttpResponseMessage response = //Used in assert
+            await PostJsonAsync("/api/devices/create", json);
+
+        // Assert
+        Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    /// <summary>
     /// Creating a device with an unknown discriminator should return 400.
     /// </summary>
     [TestMethod]
@@ -193,6 +440,42 @@ public sealed class DevicesEndpointTests : ApiTestBase
         DeviceSnapshotDto? snapshot = //Used in assert
             await Client.GetFromJsonAsync<DeviceSnapshotDto>("/api/devices", JsonOptions);
         Assert.IsNotNull(snapshot);
+        Assert.IsEmpty(snapshot.Devices);
+    }
+
+    /// <summary>
+    /// Removing an existing device of each new type should return 200 and
+    /// leave the snapshot empty.
+    /// </summary>
+    /// <param name="discriminator">The device's wire discriminator.</param>
+    /// <param name="createPayload">The JSON payload used to create it.</param>
+    [TestMethod]
+    [DataRow("lights", """{"$type":"lights"}""")]
+    [DataRow("stereoSpeaker", """{"$type":"stereoSpeaker","position":"Center"}""")]
+    [DataRow("projector", """{"$type":"projector"}""")]
+    [DataRow("airConditioner", """{"$type":"airConditioner","targetTemperature":19}""")]
+    [DataRow("motionSensor", """{"$type":"motionSensor"}""")]
+    public async Task Remove_EachNewDeviceType_RemovesIt(
+        string discriminator,
+        string createPayload)
+    {
+        // Arrange
+        Guid deviceGuid = await CreateDeviceAsync(
+            $"remove-{discriminator}-create", createPayload);
+        string json = $$"""
+            {
+              "requestId": "remove-new",
+              "payload": { "$type": "{{discriminator}}", "guid": "{{deviceGuid}}" }
+            }
+            """;
+
+        // Act
+        HttpResponseMessage response = //Used in assert
+            await PostJsonAsync("/api/devices/remove", json);
+        DeviceSnapshotDto snapshot = await GetSnapshotAsync(); //Used in assert
+
+        // Assert
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
         Assert.IsEmpty(snapshot.Devices);
     }
 

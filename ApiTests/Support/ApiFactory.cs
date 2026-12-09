@@ -31,7 +31,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:DefaultConnection"] =
-                    $"Data Source={databasePath};Pooling=False"
+                    $"Data Source={databasePath};Pooling=False",
+                // Keep the one-second device poller out of API tests so
+                // snapshots and registry versions are deterministic.
+                ["DevicePoller:Enabled"] = "false"
             });
         });
 

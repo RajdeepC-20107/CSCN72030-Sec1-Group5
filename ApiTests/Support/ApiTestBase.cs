@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using SCADAHMI_API.Contracts.DTOs;
 using SCADAHMI_API.Data;
@@ -13,8 +14,19 @@ namespace ApiTests.Support;
 /// </summary>
 public abstract class ApiTestBase
 {
-    /// <summary>Options that match the ASP.NET Core web defaults.</summary>
-    protected static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    /// <summary>Options that match the API's JSON configuration.</summary>
+    protected static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
+
+    /// <summary>Builds web-default options plus null omission and string enums.</summary>
+    private static JsonSerializerOptions CreateJsonOptions()
+    {
+        JsonSerializerOptions options = new(JsonSerializerDefaults.Web)
+        {
+            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+        };
+        options.Converters.Add(new JsonStringEnumConverter());
+        return options;
+    }
 
     protected ApiFactory Factory = null!;
     protected HttpClient Client = null!;
@@ -58,6 +70,21 @@ public abstract class ApiTestBase
         Func<T, bool> predicate,
         int timeoutMilliseconds = 5_000) =>
         TestWait.UntilAsync(read, predicate, timeoutMilliseconds);
+
+    /// <summary>Creates a device from a raw JSON payload and returns its id.</summary>
+    protected async Task<Guid> CreateDeviceAsync(string requestId, string payloadJson)
+    {
+        HttpResponseMessage response = await PostJsonAsync("/api/devices/create",
+            $$"""
+            {
+              "requestId": {{JsonSerializer.Serialize(requestId)}},
+              "payload": {{payloadJson}}
+            }
+            """);
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        return (await ReadJsonAsync(response))
+            .GetProperty("data").GetProperty("guid").GetGuid();
+    }
 
     /// <summary>Creates a HelloDevice and returns its id.</summary>
     protected async Task<Guid> CreateHelloDeviceAsync(

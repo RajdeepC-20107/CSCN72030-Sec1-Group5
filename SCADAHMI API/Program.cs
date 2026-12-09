@@ -9,16 +9,20 @@ using SCADAHMI_Project;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// API Controllers
-builder.Services.AddControllers();
-
-// JSON serialization
-builder.Services.ConfigureHttpJsonOptions(options =>
+// JSON serialization is shared by MVC controllers and minimal endpoints so
+// both produce the same wire shape. ConfigureHttpJsonOptions alone does not
+// affect controllers.
+static void ConfigureJson(JsonSerializerOptions options)
 {
-    options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
-    options.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
-    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
-});
+    options.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+    options.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
+    options.Converters.Add(new JsonStringEnumConverter());
+}
+
+// API Controllers
+builder.Services.AddControllers()
+    .AddJsonOptions(options => ConfigureJson(options.JsonSerializerOptions));
+builder.Services.ConfigureHttpJsonOptions(options => ConfigureJson(options.SerializerOptions));
 
 // SignalR
 builder.Services.AddSignalR();
@@ -116,11 +120,18 @@ DevicePoller devicePoller = app.Services.GetRequiredService<DevicePoller>();
 // The automatic lights look at the seat sensor after every poll.
 LightingAutomation lightingAutomation = app.Services.GetRequiredService<LightingAutomation>();
 devicePoller.Polled += (_, _) => lightingAutomation.Observe();
-devicePoller.Start();
-app.Logger.LogInformation(
-    "Polling data-file devices every {IntervalSeconds} s.",
-    DevicePoller.DefaultInterval.TotalSeconds
-);
+
+// API tests turn the loop off so snapshots, versions and sampled values are
+// deterministic. Domain tests cover polling; an API test that needs a sample
+// calls DevicePoller.PollOnce itself.
+if (builder.Configuration.GetValue("DevicePoller:Enabled", true))
+{
+    devicePoller.Start();
+    app.Logger.LogInformation(
+        "Polling data-file devices every {IntervalSeconds} s.",
+        DevicePoller.DefaultInterval.TotalSeconds
+    );
+}
 
 // Every command the bus runs is logged, including ones that changed nothing.
 // The device poll is not a command and never reaches this subscription.

@@ -316,4 +316,109 @@ public sealed class EventLoggingTests : ApiTestBase
         Assert.IsFalse(responseJson.RootElement.TryGetProperty("data", out _));
         Assert.IsFalse(responseJson.RootElement.TryGetProperty("error", out _));
     }
+
+    /// <summary>
+    /// Starting the show should log a StartShowRequest API event and the
+    /// SetLightsBrightnessCommand it publishes.
+    /// </summary>
+    [TestMethod]
+    public async Task StartShow_LogsTheApiEventAndTheDimCommand()
+    {
+        // Arrange
+        const string expectedRequestId = "log-show-start";
+        const int expectedStatusCode = 200;
+        const int expectedVersion = 2;
+        Guid deviceGuid = await CreateLightsDeviceAsync("log-show-create"); //Used in assert
+        await EventuallyAsync(
+            () => WithDbAsync(db => db.ApiEvents.CountAsync()),
+            count => count == 1);
+        string json = $$$"""{"requestId":"{{{expectedRequestId}}}"}""";
+
+        // Act
+        HttpResponseMessage response = //Used in assert
+            await PostJsonAsync("/api/show/start", json);
+        List<ApiEvent> events = await EventuallyAsync( //Used in assert
+            () => WithDbAsync(db => db.ApiEvents.AsNoTracking().ToListAsync()),
+            rows => rows.Count == 2);
+        List<CommandEvent> commands = await EventuallyAsync( //Used in assert
+            () => WithDbAsync(db => db.CommandEvents.AsNoTracking().ToListAsync()),
+            rows => rows.Count == 1);
+
+        // Assert
+        // The show start was accepted.
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+
+        // The API event records the show request and its response.
+        ApiEvent start = events.Single(row => row.RequestId == expectedRequestId); //Used in assert
+        Assert.AreEqual("StartShowRequest", start.RequestType);
+        Assert.AreEqual(expectedStatusCode, start.StatusCode);
+        Assert.IsTrue(start.Success);
+        Assert.IsNull(start.Error);
+        Assert.AreEqual(expectedVersion, start.Version);
+        using JsonDocument responseJson = JsonDocument.Parse(start.ResponseJson!);
+        Assert.IsTrue(responseJson.RootElement
+            .GetProperty("data").GetProperty("playing").GetBoolean());
+
+        // The dim command was logged with the light it changed.
+        CommandEvent command = commands.Single(); //Used in assert
+        Assert.AreEqual("SetLightsBrightnessCommand", command.CommandType);
+        Assert.IsTrue(command.VersionChanged);
+        Assert.AreEqual(expectedVersion, command.Version);
+        StringAssert.Contains(command.ArgsJson, deviceGuid.ToString());
+    }
+
+    /// <summary>
+    /// Ending the show should log an EndShowRequest API event and the
+    /// SetLightsBrightnessCommand that restores the lights.
+    /// </summary>
+    [TestMethod]
+    public async Task EndShow_LogsTheApiEventAndTheRestoreCommand()
+    {
+        // Arrange
+        const string expectedRequestId = "log-show-end";
+        const int expectedStatusCode = 200;
+        const int expectedVersion = 3;
+        await CreateLightsDeviceAsync("log-show-end-create");
+        await EventuallyAsync(
+            () => WithDbAsync(db => db.ApiEvents.CountAsync()),
+            count => count == 1);
+        await PostJsonAsync("/api/show/start", """{"requestId":"log-show-start"}""");
+        await EventuallyAsync(
+            () => WithDbAsync(db => db.ApiEvents.CountAsync()),
+            count => count == 2);
+        await EventuallyAsync(
+            () => WithDbAsync(db => db.CommandEvents.CountAsync()),
+            count => count == 1);
+        string json = $$$"""{"requestId":"{{{expectedRequestId}}}"}""";
+
+        // Act
+        HttpResponseMessage response = //Used in assert
+            await PostJsonAsync("/api/show/end", json);
+        List<ApiEvent> events = await EventuallyAsync( //Used in assert
+            () => WithDbAsync(db => db.ApiEvents.AsNoTracking().ToListAsync()),
+            rows => rows.Count == 3);
+        List<CommandEvent> commands = await EventuallyAsync( //Used in assert
+            () => WithDbAsync(db => db.CommandEvents.AsNoTracking().ToListAsync()),
+            rows => rows.Count == 2);
+
+        // Assert
+        // The show end was accepted.
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+
+        // The API event records the end request and the stopped show state.
+        ApiEvent end = events.Single(row => row.RequestId == expectedRequestId); //Used in assert
+        Assert.AreEqual("EndShowRequest", end.RequestType);
+        Assert.AreEqual(expectedStatusCode, end.StatusCode);
+        Assert.IsTrue(end.Success);
+        Assert.IsNull(end.Error);
+        Assert.AreEqual(expectedVersion, end.Version);
+        using JsonDocument responseJson = JsonDocument.Parse(end.ResponseJson!);
+        Assert.IsFalse(responseJson.RootElement
+            .GetProperty("data").GetProperty("playing").GetBoolean());
+
+        // The restore command was logged after the dim command.
+        CommandEvent restore = commands.Single(row => row.Version == expectedVersion); //Used in assert
+        Assert.AreEqual("SetLightsBrightnessCommand", restore.CommandType);
+        Assert.IsTrue(restore.VersionChanged);
+    }
 }

@@ -164,7 +164,8 @@ public class DevicesController(
 
     /// <summary>
     /// Parses a speaker position by name ("FrontLeft", "Center", ...).
-    /// A missing position defaults to FrontLeft; numbers are rejected.
+    /// A missing position defaults to FrontLeft; numbers and comma-separated
+    /// combinations are rejected.
     /// </summary>
     private static bool TryParsePosition(string? text, out StereoSpeaker.SpeakerPosition position)
     {
@@ -174,9 +175,15 @@ public class DevicesController(
             return true;
         }
 
-        return Enum.TryParse(text.Trim(), ignoreCase: true, out position)
+        string trimmed = text.Trim();
+        position = default;
+
+        // Enum.TryParse also accepts numeric strings and comma-separated
+        // combinations, so require exactly one defined position name.
+        return !char.IsAsciiDigit(trimmed[0])
+            && Enum.TryParse(trimmed, ignoreCase: true, out position)
             && Enum.IsDefined(position)
-            && !char.IsAsciiDigit(text.Trim()[0]);
+            && string.Equals(Enum.GetName(position), trimmed, StringComparison.OrdinalIgnoreCase);
     }
     
     /// Logs the request/response pair, then returns the response with the given status.

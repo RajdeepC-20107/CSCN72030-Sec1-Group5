@@ -388,4 +388,544 @@ public sealed class CommandDispatcherTests
         Assert.IsTrue(response.Success);
         Assert.AreEqual(versionBefore, registry.Version);
     }
+
+    /// <summary>
+    /// Dispatching a SetLightsBrightnessRequest should update the target
+    /// brightness of each subscribed light.
+    /// </summary>
+    [TestMethod]
+    public void SetLightsBrightness_UpdatesTheTarget()
+    {
+        // Arrange
+        DeviceRegistry registry = new();
+        Lights lights = new();
+        registry.Subscribe(lights);
+        CommandDispatcher dispatcher = new(registry);
+        double expectedBrightness = 40;
+
+        // Act
+        ApiResponse response = dispatcher.Dispatch(new SetLightsBrightnessRequest(
+            "id",
+            new SetLightsBrightnessPayload([lights.Guid], expectedBrightness)));
+
+        // Assert
+        Assert.IsTrue(response.Success);
+        Assert.AreEqual(expectedBrightness, lights.TargetBrightness);
+    }
+
+    /// <summary>
+    /// Dispatching a SetLightsBrightnessRequest outside 0 to 100 should fail
+    /// and leave the target unchanged.
+    /// </summary>
+    /// <param name="brightness">The rejected brightness.</param>
+    [TestMethod]
+    [DataRow(-1.0)]
+    [DataRow(101.0)]
+    [DataRow(double.NaN)]
+    public void SetLightsBrightness_OutOfRange_ReturnsFailure(double brightness)
+    {
+        // Arrange
+        DeviceRegistry registry = new();
+        Lights lights = new();
+        registry.Subscribe(lights);
+        CommandDispatcher dispatcher = new(registry);
+        double expectedBrightness = lights.TargetBrightness; //Used in assert
+
+        // Act
+        ApiResponse response = dispatcher.Dispatch(new SetLightsBrightnessRequest(
+            "id",
+            new SetLightsBrightnessPayload([lights.Guid], brightness)));
+
+        // Assert
+        Assert.IsFalse(response.Success);
+        StringAssert.Contains(response.Error, "0 to 100");
+        Assert.AreEqual(expectedBrightness, lights.TargetBrightness);
+    }
+
+    /// <summary>
+    /// Dispatching a SetLightsBrightnessRequest with no lights should fail.
+    /// </summary>
+    [TestMethod]
+    public void SetLightsBrightness_EmptyList_ReturnsFailure()
+    {
+        // Arrange
+        CommandDispatcher dispatcher = new(new DeviceRegistry());
+
+        // Act
+        ApiResponse response = dispatcher.Dispatch(new SetLightsBrightnessRequest(
+            "id",
+            new SetLightsBrightnessPayload([], 40)));
+
+        // Assert
+        Assert.IsFalse(response.Success);
+        StringAssert.Contains(response.Error, "must not be empty");
+    }
+
+    /// <summary>
+    /// Dispatching a SetLightsBrightnessRequest with a null GUID list should
+    /// fail.
+    /// </summary>
+    [TestMethod]
+    public void SetLightsBrightness_NullGuidList_ReturnsFailure()
+    {
+        // Arrange
+        CommandDispatcher dispatcher = new(new DeviceRegistry());
+
+        // Act
+        ApiResponse response = dispatcher.Dispatch(new SetLightsBrightnessRequest(
+            "id",
+            new SetLightsBrightnessPayload(null!, 40)));
+
+        // Assert
+        Assert.IsFalse(response.Success);
+        StringAssert.Contains(response.Error, "must not be empty");
+    }
+
+    /// <summary>
+    /// Dispatching a SetSpeakerMaxVolumeRequest should update the maximum and
+    /// turn down a speaker that was louder than the new maximum.
+    /// </summary>
+    [TestMethod]
+    public void SetSpeakerMaxVolume_UpdatesTheMaximumAndClampsTheVolume()
+    {
+        // Arrange
+        DeviceRegistry registry = new();
+        StereoSpeaker speaker = new() { MaxVolume = 100, Volume = 80 };
+        registry.Subscribe(speaker);
+        CommandDispatcher dispatcher = new(registry);
+        double expectedMaxVolume = 50;
+
+        // Act
+        ApiResponse response = dispatcher.Dispatch(new SetSpeakerMaxVolumeRequest(
+            "id",
+            new SetSpeakerMaxVolumePayload([speaker.Guid], expectedMaxVolume)));
+
+        // Assert
+        Assert.IsTrue(response.Success);
+        Assert.AreEqual(expectedMaxVolume, speaker.MaxVolume);
+        Assert.AreEqual(expectedMaxVolume, speaker.Volume);
+    }
+
+    /// <summary>
+    /// Dispatching a SetSpeakerMaxVolumeRequest outside 0 to 100 should fail.
+    /// </summary>
+    /// <param name="maxVolume">The rejected maximum volume.</param>
+    [TestMethod]
+    [DataRow(-1.0)]
+    [DataRow(101.0)]
+    [DataRow(double.NaN)]
+    public void SetSpeakerMaxVolume_OutOfRange_ReturnsFailure(double maxVolume)
+    {
+        // Arrange
+        DeviceRegistry registry = new();
+        StereoSpeaker speaker = new();
+        registry.Subscribe(speaker);
+        CommandDispatcher dispatcher = new(registry);
+
+        // Act
+        ApiResponse response = dispatcher.Dispatch(new SetSpeakerMaxVolumeRequest(
+            "id",
+            new SetSpeakerMaxVolumePayload([speaker.Guid], maxVolume)));
+
+        // Assert
+        Assert.IsFalse(response.Success);
+        StringAssert.Contains(response.Error, "0 to 100");
+        Assert.AreEqual(100, speaker.MaxVolume);
+    }
+
+    /// <summary>
+    /// Dispatching a SetSpeakerMaxVolumeRequest with an empty GUID list should
+    /// fail.
+    /// </summary>
+    [TestMethod]
+    public void SetSpeakerMaxVolume_EmptyList_ReturnsFailure()
+    {
+        // Arrange
+        CommandDispatcher dispatcher = new(new DeviceRegistry());
+
+        // Act
+        ApiResponse response = dispatcher.Dispatch(new SetSpeakerMaxVolumeRequest(
+            "id",
+            new SetSpeakerMaxVolumePayload([], 50)));
+
+        // Assert
+        Assert.IsFalse(response.Success);
+        StringAssert.Contains(response.Error, "must not be empty");
+    }
+
+    /// <summary>
+    /// Dispatching a SetSpeakerMaxVolumeRequest with a null GUID list should
+    /// fail.
+    /// </summary>
+    [TestMethod]
+    public void SetSpeakerMaxVolume_NullGuidList_ReturnsFailure()
+    {
+        // Arrange
+        CommandDispatcher dispatcher = new(new DeviceRegistry());
+
+        // Act
+        ApiResponse response = dispatcher.Dispatch(new SetSpeakerMaxVolumeRequest(
+            "id",
+            new SetSpeakerMaxVolumePayload(null!, 50)));
+
+        // Assert
+        Assert.IsFalse(response.Success);
+        StringAssert.Contains(response.Error, "must not be empty");
+    }
+
+    /// <summary>
+    /// Dispatching a SetSpeakerVolumeRequest above the maximum should hold the
+    /// volume at the maximum.
+    /// </summary>
+    [TestMethod]
+    public void SetSpeakerVolume_ClampsToTheMaximum()
+    {
+        // Arrange
+        DeviceRegistry registry = new();
+        StereoSpeaker speaker = new() { MaxVolume = 40 };
+        registry.Subscribe(speaker);
+        CommandDispatcher dispatcher = new(registry);
+        double expectedVolume = speaker.MaxVolume;
+
+        // Act
+        ApiResponse response = dispatcher.Dispatch(new SetSpeakerVolumeRequest(
+            "id",
+            new SetSpeakerVolumePayload([speaker.Guid], 80)));
+
+        // Assert
+        Assert.IsTrue(response.Success);
+        Assert.AreEqual(expectedVolume, speaker.Volume);
+    }
+
+    /// <summary>
+    /// Dispatching a SetSpeakerVolumeRequest with a negative volume should
+    /// fail and leave the volume unchanged.
+    /// </summary>
+    [TestMethod]
+    public void SetSpeakerVolume_Negative_ReturnsFailure()
+    {
+        // Arrange
+        DeviceRegistry registry = new();
+        StereoSpeaker speaker = new();
+        registry.Subscribe(speaker);
+        CommandDispatcher dispatcher = new(registry);
+
+        // Act
+        ApiResponse response = dispatcher.Dispatch(new SetSpeakerVolumeRequest(
+            "id",
+            new SetSpeakerVolumePayload([speaker.Guid], -1)));
+
+        // Assert
+        Assert.IsFalse(response.Success);
+        StringAssert.Contains(response.Error, "0 or more");
+        Assert.AreEqual(0, speaker.Volume);
+    }
+
+    /// <summary>
+    /// Dispatching a SetSpeakerVolumeRequest with an empty GUID list should
+    /// fail.
+    /// </summary>
+    [TestMethod]
+    public void SetSpeakerVolume_EmptyList_ReturnsFailure()
+    {
+        // Arrange
+        CommandDispatcher dispatcher = new(new DeviceRegistry());
+
+        // Act
+        ApiResponse response = dispatcher.Dispatch(new SetSpeakerVolumeRequest(
+            "id",
+            new SetSpeakerVolumePayload([], 50)));
+
+        // Assert
+        Assert.IsFalse(response.Success);
+        StringAssert.Contains(response.Error, "must not be empty");
+    }
+
+    /// <summary>
+    /// Dispatching a SetSpeakerVolumeRequest with a null GUID list should fail.
+    /// </summary>
+    [TestMethod]
+    public void SetSpeakerVolume_NullGuidList_ReturnsFailure()
+    {
+        // Arrange
+        CommandDispatcher dispatcher = new(new DeviceRegistry());
+
+        // Act
+        ApiResponse response = dispatcher.Dispatch(new SetSpeakerVolumeRequest(
+            "id",
+            new SetSpeakerVolumePayload(null!, 50)));
+
+        // Assert
+        Assert.IsFalse(response.Success);
+        StringAssert.Contains(response.Error, "must not be empty");
+    }
+
+    /// <summary>
+    /// Dispatching a SetProjectorPowerRequest should update the power state.
+    /// </summary>
+    [TestMethod]
+    public void SetProjectorPower_UpdatesThePower()
+    {
+        // Arrange
+        DeviceRegistry registry = new();
+        Projector projector = new();
+        registry.Subscribe(projector);
+        CommandDispatcher dispatcher = new(registry);
+
+        // Act
+        ApiResponse response = dispatcher.Dispatch(new SetProjectorPowerRequest(
+            "id",
+            new SetProjectorPowerPayload([projector.Guid], true)));
+
+        // Assert
+        Assert.IsTrue(response.Success);
+        Assert.IsTrue(projector.PowerOn);
+    }
+
+    /// <summary>
+    /// Dispatching a SetProjectorPowerRequest with an empty GUID list should
+    /// fail.
+    /// </summary>
+    [TestMethod]
+    public void SetProjectorPower_EmptyList_ReturnsFailure()
+    {
+        // Arrange
+        CommandDispatcher dispatcher = new(new DeviceRegistry());
+
+        // Act
+        ApiResponse response = dispatcher.Dispatch(new SetProjectorPowerRequest(
+            "id",
+            new SetProjectorPowerPayload([], true)));
+
+        // Assert
+        Assert.IsFalse(response.Success);
+        StringAssert.Contains(response.Error, "must not be empty");
+    }
+
+    /// <summary>
+    /// Dispatching a SetProjectorPowerRequest with a null GUID list should
+    /// fail.
+    /// </summary>
+    [TestMethod]
+    public void SetProjectorPower_NullGuidList_ReturnsFailure()
+    {
+        // Arrange
+        CommandDispatcher dispatcher = new(new DeviceRegistry());
+
+        // Act
+        ApiResponse response = dispatcher.Dispatch(new SetProjectorPowerRequest(
+            "id",
+            new SetProjectorPowerPayload(null!, true)));
+
+        // Assert
+        Assert.IsFalse(response.Success);
+        StringAssert.Contains(response.Error, "must not be empty");
+    }
+
+    /// <summary>
+    /// Dispatching a SetProjectorBrightnessRequest to a projector that is on
+    /// should update its target brightness.
+    /// </summary>
+    [TestMethod]
+    public void SetProjectorBrightness_WhenOn_UpdatesTheTarget()
+    {
+        // Arrange
+        DeviceRegistry registry = new();
+        Projector projector = new() { PowerOn = true };
+        registry.Subscribe(projector);
+        CommandDispatcher dispatcher = new(registry);
+        double expectedBrightness = 55;
+
+        // Act
+        ApiResponse response = dispatcher.Dispatch(new SetProjectorBrightnessRequest(
+            "id",
+            new SetProjectorBrightnessPayload([projector.Guid], expectedBrightness)));
+
+        // Assert
+        Assert.IsTrue(response.Success);
+        Assert.AreEqual(expectedBrightness, projector.TargetBrightness);
+    }
+
+    /// <summary>
+    /// Dispatching a SetProjectorBrightnessRequest while the projector is off
+    /// should fail and leave the target unchanged.
+    /// </summary>
+    [TestMethod]
+    public void SetProjectorBrightness_WhenOff_ReturnsFailure()
+    {
+        // Arrange
+        DeviceRegistry registry = new();
+        Projector projector = new();
+        registry.Subscribe(projector);
+        CommandDispatcher dispatcher = new(registry);
+        double expectedBrightness = projector.TargetBrightness; //Used in assert
+
+        // Act
+        ApiResponse response = dispatcher.Dispatch(new SetProjectorBrightnessRequest(
+            "id",
+            new SetProjectorBrightnessPayload([projector.Guid], 55)));
+
+        // Assert
+        Assert.IsFalse(response.Success);
+        StringAssert.Contains(response.Error, "off");
+        Assert.AreEqual(expectedBrightness, projector.TargetBrightness);
+    }
+
+    /// <summary>
+    /// Dispatching a SetProjectorBrightnessRequest outside 0 to 100 should
+    /// fail and leave the target unchanged.
+    /// </summary>
+    [TestMethod]
+    public void SetProjectorBrightness_OutOfRange_ReturnsFailure()
+    {
+        // Arrange
+        DeviceRegistry registry = new();
+        Projector projector = new() { PowerOn = true };
+        registry.Subscribe(projector);
+        CommandDispatcher dispatcher = new(registry);
+        double expectedBrightness = projector.TargetBrightness; //Used in assert
+
+        // Act
+        ApiResponse response = dispatcher.Dispatch(new SetProjectorBrightnessRequest(
+            "id",
+            new SetProjectorBrightnessPayload([projector.Guid], 101)));
+
+        // Assert
+        Assert.IsFalse(response.Success);
+        StringAssert.Contains(response.Error, "0 to 100");
+        Assert.AreEqual(expectedBrightness, projector.TargetBrightness);
+    }
+
+    /// <summary>
+    /// Dispatching a SetProjectorBrightnessRequest with an empty GUID list
+    /// should fail.
+    /// </summary>
+    [TestMethod]
+    public void SetProjectorBrightness_EmptyList_ReturnsFailure()
+    {
+        // Arrange
+        CommandDispatcher dispatcher = new(new DeviceRegistry());
+
+        // Act
+        ApiResponse response = dispatcher.Dispatch(new SetProjectorBrightnessRequest(
+            "id",
+            new SetProjectorBrightnessPayload([], 55)));
+
+        // Assert
+        Assert.IsFalse(response.Success);
+        StringAssert.Contains(response.Error, "must not be empty");
+    }
+
+    /// <summary>
+    /// Dispatching a SetProjectorBrightnessRequest with a null GUID list should
+    /// fail.
+    /// </summary>
+    [TestMethod]
+    public void SetProjectorBrightness_NullGuidList_ReturnsFailure()
+    {
+        // Arrange
+        CommandDispatcher dispatcher = new(new DeviceRegistry());
+
+        // Act
+        ApiResponse response = dispatcher.Dispatch(new SetProjectorBrightnessRequest(
+            "id",
+            new SetProjectorBrightnessPayload(null!, 55)));
+
+        // Assert
+        Assert.IsFalse(response.Success);
+        StringAssert.Contains(response.Error, "must not be empty");
+    }
+
+    /// <summary>
+    /// Dispatching a SetAirConditionerTargetRequest in range should update the
+    /// target temperature.
+    /// </summary>
+    [TestMethod]
+    public void SetAirConditionerTarget_UpdatesTheTarget()
+    {
+        // Arrange
+        DeviceRegistry registry = new();
+        AirConditioner airConditioner = new();
+        registry.Subscribe(airConditioner);
+        CommandDispatcher dispatcher = new(registry);
+        double expectedTarget = 19;
+
+        // Act
+        ApiResponse response = dispatcher.Dispatch(new SetAirConditionerTargetRequest(
+            "id",
+            new SetAirConditionerTargetPayload([airConditioner.Guid], expectedTarget)));
+
+        // Assert
+        Assert.IsTrue(response.Success);
+        Assert.AreEqual(expectedTarget, airConditioner.TargetTemperature);
+    }
+
+    /// <summary>
+    /// Dispatching a SetAirConditionerTargetRequest outside 16 to 30 C should
+    /// fail and leave the target unchanged.
+    /// </summary>
+    /// <param name="target">The rejected target temperature.</param>
+    [TestMethod]
+    [DataRow(15.9)]
+    [DataRow(30.1)]
+    [DataRow(double.NaN)]
+    public void SetAirConditionerTarget_OutOfRange_ReturnsFailure(double target)
+    {
+        // Arrange
+        DeviceRegistry registry = new();
+        AirConditioner airConditioner = new();
+        registry.Subscribe(airConditioner);
+        CommandDispatcher dispatcher = new(registry);
+        double expectedTarget = airConditioner.TargetTemperature; //Used in assert
+
+        // Act
+        ApiResponse response = dispatcher.Dispatch(new SetAirConditionerTargetRequest(
+            "id",
+            new SetAirConditionerTargetPayload([airConditioner.Guid], target)));
+
+        // Assert
+        Assert.IsFalse(response.Success);
+        StringAssert.Contains(response.Error, "16");
+        Assert.AreEqual(expectedTarget, airConditioner.TargetTemperature);
+    }
+
+    /// <summary>
+    /// Dispatching a SetAirConditionerTargetRequest with no air conditioners
+    /// should fail.
+    /// </summary>
+    [TestMethod]
+    public void SetAirConditionerTarget_EmptyList_ReturnsFailure()
+    {
+        // Arrange
+        CommandDispatcher dispatcher = new(new DeviceRegistry());
+
+        // Act
+        ApiResponse response = dispatcher.Dispatch(new SetAirConditionerTargetRequest(
+            "id",
+            new SetAirConditionerTargetPayload([], 21)));
+
+        // Assert
+        Assert.IsFalse(response.Success);
+        StringAssert.Contains(response.Error, "must not be empty");
+    }
+
+    /// <summary>
+    /// Dispatching a SetAirConditionerTargetRequest with a null GUID list
+    /// should fail.
+    /// </summary>
+    [TestMethod]
+    public void SetAirConditionerTarget_NullGuidList_ReturnsFailure()
+    {
+        // Arrange
+        CommandDispatcher dispatcher = new(new DeviceRegistry());
+
+        // Act
+        ApiResponse response = dispatcher.Dispatch(new SetAirConditionerTargetRequest(
+            "id",
+            new SetAirConditionerTargetPayload(null!, 21)));
+
+        // Assert
+        Assert.IsFalse(response.Success);
+        StringAssert.Contains(response.Error, "must not be empty");
+    }
 }

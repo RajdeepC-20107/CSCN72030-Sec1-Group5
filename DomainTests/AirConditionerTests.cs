@@ -18,6 +18,27 @@ public sealed class AirConditionerTests
             registry)!;
 
     /// <summary>
+    /// Creating an air conditioner with a target outside the allowed range
+    /// should refuse the device and keep the version.
+    /// </summary>
+    [TestMethod]
+    public void CreatingWithTargetOutsideTheRangeReturnsNull()
+    {
+        // Arrange
+        double invalidTarget = 99;
+        DeviceRegistry registry = new();
+        int versionBefore = registry.Version;
+
+        // Act
+        AirConditioner? ac = AirConditionerManager.CreateDevice(
+            new CreateAirConditionerArgs(invalidTarget), registry);
+
+        // Assert
+        Assert.IsNull(ac);
+        Assert.AreEqual(versionBefore, registry.Version);
+    }
+
+    /// <summary>
     /// Setting a target temperature in range should store it and bump the
     /// version.
     /// </summary>
