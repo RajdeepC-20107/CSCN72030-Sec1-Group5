@@ -10,6 +10,16 @@ public class AirConditionerManager : IDeviceManager<AirConditioner, CreateAirCon
 
     public static AirConditioner? CreateDevice(CreateAirConditionerArgs args, DeviceRegistry? registry = null)
     {
+        // The command path refuses out-of-range targets; creation must too,
+        // so a device can never start in a state no command can produce.
+        if (args.TargetTemperature is double target
+            && (!double.IsFinite(target)
+                || target < AirConditioner.MIN_TARGET_TEMPERATURE
+                || target > AirConditioner.MAX_TARGET_TEMPERATURE))
+        {
+            return null;
+        }
+
         registry ??= DeviceRegistry.Instance;
         AirConditioner device = new(args.DataFilePath);
         device.TargetTemperature = args.TargetTemperature ?? device.TargetTemperature;

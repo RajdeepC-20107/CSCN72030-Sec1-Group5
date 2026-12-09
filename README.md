@@ -17,15 +17,11 @@ dotnet add package Microsoft.EntityFrameworkCore.Design --version 10.0.14
 dotnet tool install --global dotnet-ef --version 10.0.14
 ```
 
-`dotnet-ef` is only needed when you create a new migration; the API applies existing ones on startup.
-
 ### Run the webpage
 
 From the terminal, with the entire project folder as the directory, run 
 `dotnet run --project 'SCADAHMI API/SCADAHMI API.csproj'`, then open the
-local host link at http://localhost:5207. The port comes from `SCADAHMI API/Properties/launchSettings.json`.
-
-The first run also creates `SCADAHMI API/absolute-cinema.db` and applies the migrations; see [Event logging](#event-logging) below.
+local host link.
 
 ## Event logging
 
@@ -85,24 +81,6 @@ If you add a new controller, it does not log itself. Either copy the `Respond` h
 ### Reading the rows
 
 You can query while the API is running. From `SCADAHMI API`:
-
-```bash
-sqlite3 -header -column absolute-cinema.db \
-  "SELECT Id, RequestId, RequestType, StatusCode, Success, Version FROM ApiEvents ORDER BY Id DESC LIMIT 10;"
-
-sqlite3 -header -column absolute-cinema.db \
-  "SELECT Id, CommandType, VersionChanged, Version FROM CommandEvents ORDER BY Id DESC LIMIT 10;"
-```
-
-DB Browser for SQLite is a friendlier option if you would rather click than type. Either way, the `requestId` the web client prints in its Activity log matches `ApiEvents.RequestId`, which is the quickest way to line a click up with a row.
-
-### Changing the schema
-
-Add the property to `ApiEvent` or `CommandEvent`, then from `SCADAHMI API`:
-
-```bash
-dotnet ef migrations add <Name>
-```
 
 Restart the API and the migration is applied. If you skip this, the column does not exist and every insert will fail.
 
@@ -407,8 +385,6 @@ public IActionResult Remove(RemoveDeviceRequest request)
     ));
 }
 ```
-The current `DevicesController` sends every one of those returns through a private `Respond` helper, which logs the request and response to `ApiEvents` before returning, so the snippets above are slightly older than the file. If you add a new controller, copy that helper rather than returning `Ok`/`BadRequest` directly, or its endpoints will not appear in the log.
-
 After all that hard work, you can finally modify your actual frontend code to create and remove the new type of device! That was 6 files created and 5 files modified.
 
 But of course, that is only the first of three tiers.
@@ -636,8 +612,6 @@ public sealed class CommandDispatcher(DeviceRegistry registry)
 
 ```
 And that is it! There's way less files to jump through in comparison. with 3 new files added and 3 files modified. As stated though, this process has to be repeated for every command, so it ends up taking the most time (probably). It can definitely get mind numbing.
-
-There is no per-command logging work to add. `StandardDispatch` writes the request and response to the `ApiEvents` table, and the bus writes the command itself to `CommandEvents` (see [Event logging](#event-logging)). The `StandardDispatch` shown above is the older, shorter version; the real one also carries `DeviceRegistry` and `EventLogService` so it can stamp the version and log before returning.
 
 Now all that's left is to use this API
 
