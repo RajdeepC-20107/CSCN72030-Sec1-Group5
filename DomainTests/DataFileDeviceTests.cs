@@ -217,20 +217,20 @@ public sealed class DataFileDeviceTests
     }
 
     /// <summary>
-    /// Reading an occupancy mask should decode the occupied seats.
+    /// Reading an occupancy mask should set the seats the sensor covers.
     /// </summary>
     [TestMethod]
     public void MotionSensorDecodesOccupiedSeats()
     {
-        // Arrange: 5 is binary 101, so seats 1 and 3.
-        bool[] expectedOccupancy = [true, false, true];
+        // Arrange: 5 is binary 101, so seats 1 and 3 of the default four.
+        bool[] expectedOccupancy = [true, false, true, false];
         int[] expectedSeats = [1, 3];
         string path = DataFileTestHelper.WriteFile("2026-11-16T19:00:00,5,seats,Ok");
         MotionSensor sensor = new(path);
 
         // Act
         sensor.Read();
-        bool[] actualOccupancy = [.. sensor.OccupiedSeats.Cast<bool>()];
+        bool[] actualOccupancy = [.. sensor.Seats.Select(seat => seat.SeatedOn)];
         List<int> actualSeats = sensor.OccupiedSeatNumbers.ToList();
 
         // Assert
@@ -255,7 +255,6 @@ public sealed class DataFileDeviceTests
 
         // Assert
         Assert.HasCount(expectedSeatCount, actualSeats);
-        Assert.HasCount(expectedSeatCount, sensor.OccupiedSeats);
     }
 
     /// <summary>
