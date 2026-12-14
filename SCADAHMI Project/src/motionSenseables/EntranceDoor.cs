@@ -7,9 +7,22 @@ public sealed class EntranceDoor : IMotionSenseable
 {
     private readonly Lock gate = new();
     private bool opened;
+    private long changeCount;
 
     /// <inheritdoc />
     public Guid Guid { get; } = Guid.NewGuid();
+
+    /// <inheritdoc />
+    public long ChangeCount
+    {
+        get
+        {
+            lock (gate)
+            {
+                return changeCount;
+            }
+        }
+    }
 
     /// <summary>
     /// Whether the door is open. Setting the value it already has changes
@@ -34,6 +47,7 @@ public sealed class EntranceDoor : IMotionSenseable
                 }
 
                 opened = value;
+                changeCount++;
             }
 
             Changed?.Invoke(this, EventArgs.Empty);

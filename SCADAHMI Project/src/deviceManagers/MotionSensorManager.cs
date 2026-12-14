@@ -1,22 +1,33 @@
+using System.Runtime.CompilerServices;
+
 namespace SCADAHMI_Project;
 
 /// <summary>
 /// Makes managing MotionSensor devices easy by providing methods for them.
 /// Device managers only subscribe/unsubscribe devices and publish commands.
 /// A sensor's seats are subscribed to a <see cref="MotionSenseableRegistry"/>
-/// together with the sensor.
+/// together with the sensor, and a sensor that sees something change tells
+/// <see cref="HandleSensed"/>, which decides what to do about it.
 /// </summary>
 public class MotionSensorManager : IDeviceManager<MotionSensor, CreateMotionSensorArgs>
 {
+    /// <summary>
+    /// For each object, the change that was last handled, so two sensors that
+    /// see the same change only raise the lights once.
+    /// </summary>
+    private static readonly ConditionalWeakTable<IMotionSenseable, StrongBox<long>> handled = new();
+
+    private static readonly Lock handledGate = new();
+
     private MotionSensorManager() {}
 
     public static MotionSensor? CreateDevice(CreateMotionSensorArgs args, DeviceRegistry? registry = null)
     {
-        return CreateDevice(args, registry, null);
+        return CreateDevice(args, registry, null, null);
     }
 
     /// <summary>
-    /// Creates and subscribes a sensor, and subscribes its seats.
+    /// Creates and subscribes a sensor and its seats, using the default show.
     /// </summary>
     /// <param name="args"></param>
     /// <param name="registry">Defaults to DeviceRegistry.Instance.</param>
@@ -27,8 +38,27 @@ public class MotionSensorManager : IDeviceManager<MotionSensor, CreateMotionSens
         DeviceRegistry? registry,
         MotionSenseableRegistry? senseables)
     {
+        return CreateDevice(args, registry, senseables, null);
+    }
+
+    /// <summary>
+    /// Creates and subscribes a sensor and its seats. Whatever the sensor
+    /// sees changing is handled by <see cref="HandleSensed"/>.
+    /// </summary>
+    /// <param name="args"></param>
+    /// <param name="registry">Defaults to DeviceRegistry.Instance.</param>
+    /// <param name="senseables">Defaults to MotionSenseableRegistry.Instance.</param>
+    /// <param name="show">The show the sensor reacts during. Defaults to ShowState.Instance.</param>
+    /// <returns>The created sensor if added to the device registry. Otherwise, null.</returns>
+    public static MotionSensor? CreateDevice(
+        CreateMotionSensorArgs args,
+        DeviceRegistry? registry,
+        MotionSenseableRegistry? senseables,
+        ShowState? show)
+    {
         registry ??= DeviceRegistry.Instance;
         senseables ??= MotionSenseableRegistry.Instance;
+        show ??= ShowState.Instance;
 
         MotionSensor device = new(args.DataFilePath, args.SeatCount);
         if (!registry.Subscribe(device))
@@ -41,6 +71,7 @@ public class MotionSensorManager : IDeviceManager<MotionSensor, CreateMotionSens
             senseables.Subscribe(seat);
         }
 
+        device.Sensed += (_, senseable) => HandleSensed(senseable, show, registry);
         return device;
     }
 
@@ -56,7 +87,7 @@ public class MotionSensorManager : IDeviceManager<MotionSensor, CreateMotionSens
     }
 
     /// <summary>
-    /// Unsubscribes a sensor and its seats.
+    /// Unsubscribes a sensor and its seats, and stops the sensor observing.
     /// </summary>
     /// <param name="device"></param>
     /// <param name="registry">Defaults to DeviceRegistry.Instance.</param>
@@ -80,6 +111,11 @@ public class MotionSensorManager : IDeviceManager<MotionSensor, CreateMotionSens
             senseables.Unsubscribe(seat);
         }
 
+        foreach (IMotionSenseable observed in device.Observed)
+        {
+            device.StopObserving(observed);
+        }
+
         return true;
     }
 
@@ -93,5 +129,45 @@ public class MotionSensorManager : IDeviceManager<MotionSensor, CreateMotionSens
         }
 
         return RemoveDevice(device, registry, null);
+    }
+
+    /// <summary>
+    /// Runs what should happen when an observed object changed. A seat
+    /// being sat on or left and the entrance door being opened or closed
+    /// all do the same thing: while the show plays, the lights rise to
+    /// <see cref="LightsManager.MOTION_LEVEL"/>. Two sensors that observe the
+    /// same object and see the same change only do it once.
+    /// </summary>
+    /// <param name="senseable">The object that changed.</param>
+    /// <param name="show">Defaults to ShowState.Instance.</param>
+    /// <param name="registry">Defaults to DeviceRegistry.Instance.</param>
+    /// <returns>True when the lights were raised.</returns>
+    public static bool HandleSensed(
+        IMotionSenseable senseable,
+        ShowState? show = null,
+        DeviceRegistry? registry = null)
+    {
+        show ??= ShowState.Instance;
+        registry ??= DeviceRegistry.Instance;
+
+        lock (handledGate)
+        {
+            StrongBox<long> last = handled.GetOrCreateValue(senseable);
+            long current = senseable.ChangeCount;
+            if (last.Value == current)
+            {
+                return false;
+            }
+
+            last.Value = current;
+        }
+
+        if (!show.Playing)
+        {
+            return false;
+        }
+
+        LightsManager.RaiseForMotion(registry);
+        return true;
     }
 }

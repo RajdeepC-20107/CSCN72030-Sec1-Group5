@@ -80,4 +80,28 @@ public sealed class EntranceDoorTests
         Assert.IsFalse(door.Opened);
         Assert.AreEqual(expectedRaisedCount, raisedCount);
     }
+
+    /// <summary>
+    /// The change count should go up with every change and stay put when the
+    /// same value is set again.
+    /// </summary>
+    [TestMethod]
+    public void ChangeCountCountsOnlyRealChanges()
+    {
+        // Arrange
+        EntranceDoor door = new();
+        long expectedCountAtStart = 0;
+        long expectedCountAfterTwoChanges = 2;
+
+        // Act
+        long countAtStart = door.ChangeCount;
+        door.Opened = true;
+        door.Opened = true;
+        door.Opened = false;
+        long countAfterTwoChanges = door.ChangeCount;
+
+        // Assert
+        Assert.AreEqual(expectedCountAtStart, countAtStart);
+        Assert.AreEqual(expectedCountAfterTwoChanges, countAfterTwoChanges);
+    }
 }

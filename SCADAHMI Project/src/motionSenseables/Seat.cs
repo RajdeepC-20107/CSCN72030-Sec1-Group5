@@ -7,6 +7,7 @@ public sealed class Seat : IMotionSenseable
 {
     private readonly Lock gate = new();
     private bool seatedOn;
+    private long changeCount;
 
     /// <summary>Constructor for a Seat object.</summary>
     /// <param name="position">Where the seat is in the theatre.</param>
@@ -17,6 +18,18 @@ public sealed class Seat : IMotionSenseable
 
     /// <inheritdoc />
     public Guid Guid { get; } = Guid.NewGuid();
+
+    /// <inheritdoc />
+    public long ChangeCount
+    {
+        get
+        {
+            lock (gate)
+            {
+                return changeCount;
+            }
+        }
+    }
 
     /// <summary>
     /// Where the seat is in the theatre.
@@ -46,6 +59,7 @@ public sealed class Seat : IMotionSenseable
                 }
 
                 seatedOn = value;
+                changeCount++;
             }
 
             Changed?.Invoke(this, EventArgs.Empty);

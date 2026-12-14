@@ -13,6 +13,13 @@ public interface IMotionSenseable
     Guid Guid { get; }
 
     /// <summary>
+    /// How many times the observable state of the object has changed. It
+    /// lets two sensors that observe the same object tell that they saw the
+    /// same change.
+    /// </summary>
+    long ChangeCount { get; }
+
+    /// <summary>
     /// Raised after the observable state of the object changed, so a motion
     /// sensor can react without polling the object.
     /// </summary>

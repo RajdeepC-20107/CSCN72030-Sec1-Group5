@@ -101,4 +101,119 @@ public sealed class MotionSensorManagerTests
         Assert.IsTrue(removed);
         Assert.IsEmpty(remaining);
     }
+
+    /// <summary>
+    /// A change handled while the show plays should raise the lights.
+    /// </summary>
+    [TestMethod]
+    public void HandleSensedRaisesTheLightsWhileTheShowPlays()
+    {
+        // Arrange
+        double expectedBrightness = LightsManager.MOTION_LEVEL;
+        DeviceRegistry registry = new();
+        Lights lights = LightsManager.CreateDevice(new CreateLightsArgs(
+            0, 100, null, null, null, DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(1))), registry)!;
+        LightsManager.SetBrightness([(lights, 20)], registry);
+        ShowState show = new();
+        show.Start();
+        EntranceDoor door = new();
+        door.Opened = true;
+
+        // Act
+        bool raised = MotionSensorManager.HandleSensed(door, show, registry);
+
+        // Assert
+        Assert.IsTrue(raised);
+        Assert.AreEqual(expectedBrightness, lights.TargetBrightness);
+    }
+
+    /// <summary>
+    /// A change handled while no show plays should leave the lights alone.
+    /// </summary>
+    [TestMethod]
+    public void HandleSensedDoesNothingWhenNoShowPlays()
+    {
+        // Arrange
+        double expectedBrightness = 20;
+        DeviceRegistry registry = new();
+        Lights lights = LightsManager.CreateDevice(new CreateLightsArgs(
+            0, 100, null, null, null, DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(1))), registry)!;
+        LightsManager.SetBrightness([(lights, expectedBrightness)], registry);
+        ShowState show = new();
+        EntranceDoor door = new();
+        door.Opened = true;
+
+        // Act
+        bool raised = MotionSensorManager.HandleSensed(door, show, registry);
+
+        // Assert
+        Assert.IsFalse(raised);
+        Assert.AreEqual(expectedBrightness, lights.TargetBrightness);
+    }
+
+    /// <summary>
+    /// The same change seen twice, as two sensors observing one object would,
+    /// should be handled once.
+    /// </summary>
+    [TestMethod]
+    public void HandleSensedHandlesTheSameChangeOnce()
+    {
+        // Arrange
+        DeviceRegistry registry = new();
+        ShowState show = new();
+        show.Start();
+        EntranceDoor door = new();
+        door.Opened = true;
+
+        // Act
+        bool first = MotionSensorManager.HandleSensed(door, show, registry);
+        bool second = MotionSensorManager.HandleSensed(door, show, registry);
+
+        // Assert
+        Assert.IsTrue(first);
+        Assert.IsFalse(second);
+    }
+
+    /// <summary>
+    /// A new change to the same object should be handled again.
+    /// </summary>
+    [TestMethod]
+    public void HandleSensedHandlesANewChange()
+    {
+        // Arrange
+        DeviceRegistry registry = new();
+        ShowState show = new();
+        show.Start();
+        EntranceDoor door = new();
+        door.Opened = true;
+        MotionSensorManager.HandleSensed(door, show, registry);
+        door.Opened = false;
+
+        // Act
+        bool handled = MotionSensorManager.HandleSensed(door, show, registry);
+
+        // Assert
+        Assert.IsTrue(handled);
+    }
+
+    /// <summary>
+    /// A change from before the show should not be handled once the show starts.
+    /// </summary>
+    [TestMethod]
+    public void AChangeFromBeforeTheShowIsNotHandledAfterItStarts()
+    {
+        // Arrange
+        DeviceRegistry registry = new();
+        ShowState show = new();
+        EntranceDoor door = new();
+        door.Opened = true;
+        MotionSensorManager.HandleSensed(door, show, registry);
+        show.Start();
+
+        // Act
+        bool handled = MotionSensorManager.HandleSensed(door, show, registry);
+
+        // Assert
+        Assert.IsFalse(handled);
+    }
 }

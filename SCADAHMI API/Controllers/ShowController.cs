@@ -7,19 +7,19 @@ namespace SCADAHMI_API.Controllers;
 
 /// <summary>
 /// Starts and ends the show. The automatic lights follow it: they dim when
-/// it starts and rise when someone moves while it plays.
+/// it starts and rise when something moves while it plays.
 /// </summary>
-/// <param name="lighting"></param>
+/// <param name="show">The state that owns whether the show is playing.</param>
 [Route("api/[controller]")]
 [ApiController]
-public class ShowController(LightingAutomation lighting) : ControllerBase
+public class ShowController(ShowState show) : ControllerBase
 {
     /// <summary>
     /// Whether the show is playing.
     /// </summary>
     [HttpGet]
     public IActionResult Get() =>
-        Ok(new ShowStateDto(lighting.ShowPlaying));
+        Ok(new ShowStateDto(show.Playing));
 
     /// <summary>
     /// Starts the show and dims the lights.
@@ -27,8 +27,8 @@ public class ShowController(LightingAutomation lighting) : ControllerBase
     [HttpPost("start")]
     public IActionResult Start()
     {
-        lighting.StartShow();
-        return Ok(new ApiResponse(Guid.NewGuid().ToString(), true, new ShowStateDto(lighting.ShowPlaying)));
+        show.Start();
+        return Ok(new ApiResponse(Guid.NewGuid().ToString(), true, new ShowStateDto(show.Playing)));
     }
 
     /// <summary>
@@ -37,7 +37,7 @@ public class ShowController(LightingAutomation lighting) : ControllerBase
     [HttpPost("end")]
     public IActionResult End()
     {
-        lighting.EndShow();
-        return Ok(new ApiResponse(Guid.NewGuid().ToString(), true, new ShowStateDto(lighting.ShowPlaying)));
+        show.End();
+        return Ok(new ApiResponse(Guid.NewGuid().ToString(), true, new ShowStateDto(show.Playing)));
     }
 }

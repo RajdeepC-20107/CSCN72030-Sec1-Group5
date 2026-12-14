@@ -59,7 +59,7 @@ if (builder.Environment.IsDevelopment())
 builder.Services.AddSingleton<DeviceRegistry>();
 builder.Services.AddSingleton<DevicePoller>();
 builder.Services.AddSingleton<CommandDispatcher>();
-builder.Services.AddSingleton(sp => new LightingAutomation(sp.GetRequiredService<DeviceRegistry>()));
+builder.Services.AddSingleton(ShowState.Instance);
 builder.Services.AddSingleton<DeviceStateNotifier>();
 
 // Event logging
@@ -113,9 +113,9 @@ deviceRegistry.Changed += (_, version) => _ = notifier.PublishAsync(deviceRegist
 // Polling is an internal process, not a command: it does not go through the
 // CommandBus and is never written to the command log.
 DevicePoller devicePoller = app.Services.GetRequiredService<DevicePoller>();
-// The automatic lights look at the seat sensor after every poll.
-LightingAutomation lightingAutomation = app.Services.GetRequiredService<LightingAutomation>();
-devicePoller.Polled += (_, _) => lightingAutomation.Observe();
+// The lights follow the show: they dim when it starts and come back when it ends.
+// Motion sensors raise them while it plays, through MotionSensorManager.
+LightsManager.FollowShow(app.Services.GetRequiredService<ShowState>(), deviceRegistry);
 devicePoller.Start();
 app.Logger.LogInformation(
     "Polling data-file devices every {IntervalSeconds} s.",

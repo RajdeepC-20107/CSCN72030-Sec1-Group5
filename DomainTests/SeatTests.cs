@@ -102,4 +102,28 @@ public sealed class SeatTests
         // Assert
         Assert.IsFalse(same);
     }
+
+    /// <summary>
+    /// The change count should go up with every change and stay put when the
+    /// same value is set again.
+    /// </summary>
+    [TestMethod]
+    public void ChangeCountCountsOnlyRealChanges()
+    {
+        // Arrange
+        Seat seat = new(new Position3D(0, 0, 0));
+        long expectedCountAtStart = 0;
+        long expectedCountAfterTwoChanges = 2;
+
+        // Act
+        long countAtStart = seat.ChangeCount;
+        seat.SeatedOn = true;
+        seat.SeatedOn = true;
+        seat.SeatedOn = false;
+        long countAfterTwoChanges = seat.ChangeCount;
+
+        // Assert
+        Assert.AreEqual(expectedCountAtStart, countAtStart);
+        Assert.AreEqual(expectedCountAfterTwoChanges, countAfterTwoChanges);
+    }
 }
