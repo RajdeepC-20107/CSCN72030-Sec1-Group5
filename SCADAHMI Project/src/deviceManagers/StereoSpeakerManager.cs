@@ -11,7 +11,7 @@ public class StereoSpeakerManager : IDeviceManager<StereoSpeaker, CreateStereoSp
     public static StereoSpeaker? CreateDevice(CreateStereoSpeakerArgs args, DeviceRegistry? registry = null)
     {
         registry ??= DeviceRegistry.Instance;
-        StereoSpeaker device = new(args.Position, args.DataFilePath);
+        StereoSpeaker device = new(args.Position, args.FocusPosition, args.DataFilePath);
         device.MaxVolume = args.MaxVolume ?? device.MaxVolume;
         bool success = registry.Subscribe(device);
         return (success) ? device : null;

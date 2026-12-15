@@ -18,15 +18,15 @@ public sealed class DataFileDeviceManagerTests
         // Arrange
         DeviceRegistry registry = new();
         int expectedDeviceCount = 4;
-        StereoSpeaker.SpeakerPosition expectedSpeakerPosition = StereoSpeaker.SpeakerPosition.Surround;
+        SpeakerPlacement expectedSpeakerPlacement = SpeakerPlacements.Surround;
         double expectedSpeakerMaxVolume = 70;
         double expectedTargetTemperature = 19;
-        string expectedSpeakerPath = DataFilePaths.StereoSpeaker(expectedSpeakerPosition);
+        string expectedSpeakerPath = DataFilePaths.StereoSpeaker(expectedSpeakerPlacement);
         string expectedSpeakerName = nameof(StereoSpeaker);
 
         // Act
         StereoSpeaker? speaker = StereoSpeakerManager.CreateDevice(
-            new CreateStereoSpeakerArgs(expectedSpeakerPosition, MaxVolume: expectedSpeakerMaxVolume), registry);
+            new CreateStereoSpeakerArgs(expectedSpeakerPlacement, MaxVolume: expectedSpeakerMaxVolume), registry);
         Projector? projector = ProjectorManager.CreateDevice(new CreateProjectorArgs(), registry);
         AirConditioner? ac = AirConditionerManager.CreateDevice(
             new CreateAirConditionerArgs(TargetTemperature: expectedTargetTemperature), registry);
@@ -43,7 +43,8 @@ public sealed class DataFileDeviceManagerTests
         Assert.HasCount(expectedDeviceCount, registry.GetDevicesOfType<DataFileDevice>());
 
         // Every device kept the arguments it was created with.
-        Assert.AreEqual(expectedSpeakerPosition, speaker.Position);
+        Assert.AreEqual(expectedSpeakerPlacement.Position, speaker.Position);
+        Assert.AreEqual(expectedSpeakerPlacement.Focus, speaker.FocusPosition);
         Assert.AreEqual(expectedSpeakerMaxVolume, speaker.MaxVolume);
         Assert.AreEqual(expectedTargetTemperature, ac.TargetTemperature);
         Assert.AreEqual(expectedSpeakerPath, speaker.DataFilePath);
@@ -60,7 +61,7 @@ public sealed class DataFileDeviceManagerTests
         // Arrange
         DeviceRegistry registry = new();
         StereoSpeaker speaker = StereoSpeakerManager.CreateDevice(
-            new CreateStereoSpeakerArgs(StereoSpeaker.SpeakerPosition.Surround, MaxVolume: 70), registry)!;
+            new CreateStereoSpeakerArgs(SpeakerPlacements.Surround, MaxVolume: 70), registry)!;
         Projector projector = ProjectorManager.CreateDevice(new CreateProjectorArgs(), registry)!;
         AirConditioner ac = AirConditionerManager.CreateDevice(
             new CreateAirConditionerArgs(TargetTemperature: 19), registry)!;

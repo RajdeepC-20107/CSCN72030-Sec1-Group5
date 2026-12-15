@@ -111,7 +111,7 @@ Content-Type: application/json
   }
 }
 
-### Create a StereoSpeaker (position: FrontLeft, Center, Surround or Rear)
+### Create a StereoSpeaker (layout: FrontLeft, Center, Surround or Rear; position and focusPosition are optional)
 POST {{SCADAHMI_API_HostAddress}}/api/devices/create
 Content-Type: application/json
 
@@ -119,7 +119,7 @@ Content-Type: application/json
   "requestId": "demo-create-speaker",
   "payload": {
     "$type": "stereoSpeaker",
-    "position": "Center",
+    "layout": "Center",
     "maxVolume": 80
   }
 }

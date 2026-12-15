@@ -14,12 +14,12 @@ public sealed class StereoSpeakerTests
     /// </summary>
     private static StereoSpeaker NewSpeaker(
         DeviceRegistry registry,
-        StereoSpeaker.SpeakerPosition position = StereoSpeaker.SpeakerPosition.FrontLeft,
+        SpeakerPlacement? placement = null,
         double? maxVolume = null,
         string? path = null) =>
         StereoSpeakerManager.CreateDevice(
             new CreateStereoSpeakerArgs(
-                position, maxVolume, path ?? DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(3))),
+                placement ?? SpeakerPlacements.FrontLeft, maxVolume, path ?? DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(3))),
             registry)!;
 
     /// <summary>
@@ -230,8 +230,8 @@ public sealed class StereoSpeakerTests
         double expectedChangedMaxVolume = newMaxVolume;
         double expectedUntouchedMaxVolume = 100;
         DeviceRegistry registry = new();
-        StereoSpeaker left = NewSpeaker(registry, StereoSpeaker.SpeakerPosition.FrontLeft);
-        StereoSpeaker rear = NewSpeaker(registry, StereoSpeaker.SpeakerPosition.Rear);
+        StereoSpeaker left = NewSpeaker(registry, SpeakerPlacements.FrontLeft);
+        StereoSpeaker rear = NewSpeaker(registry, SpeakerPlacements.Rear);
 
         // Act
         StereoSpeakerManager.SetMaxVolume([(left, newMaxVolume)], registry);
@@ -287,5 +287,86 @@ public sealed class StereoSpeakerTests
 
         // Assert
         Assert.AreEqual(expectedVolume, speaker.Volume);
+    }
+
+    /// <summary>
+    /// A speaker created with a standard placement should take that
+    /// placement's position, focus and data file.
+    /// </summary>
+    [TestMethod]
+    public void APlacementGivesThePositionTheFocusAndTheDataFile()
+    {
+        // Arrange
+        SpeakerPlacement expectedPlacement = SpeakerPlacements.Rear;
+        string expectedPath = DataFilePaths.StereoSpeaker(expectedPlacement);
+
+        // Act
+        StereoSpeaker speaker = new(expectedPlacement);
+
+        // Assert
+        Assert.AreEqual(expectedPlacement.Position, speaker.Position);
+        Assert.AreEqual(expectedPlacement.Focus, speaker.FocusPosition);
+        Assert.AreEqual(expectedPath, speaker.DataFilePath);
+    }
+
+    /// <summary>
+    /// A speaker created without arguments should use the front left placement.
+    /// </summary>
+    [TestMethod]
+    public void ASpeakerWithNoArgumentsUsesTheFrontLeftPlacement()
+    {
+        // Arrange
+        SpeakerPlacement expectedPlacement = SpeakerPlacements.FrontLeft;
+
+        // Act
+        StereoSpeaker speaker = new();
+
+        // Assert
+        Assert.AreEqual(expectedPlacement.Position, speaker.Position);
+        Assert.AreEqual(expectedPlacement.Focus, speaker.FocusPosition);
+    }
+
+    /// <summary>
+    /// A speaker created from explicit positions should keep both of them,
+    /// and the focus should differ from the position.
+    /// </summary>
+    [TestMethod]
+    public void ExplicitPositionsAreKeptThroughTheManager()
+    {
+        // Arrange
+        Position3D expectedPosition = new(2, -4, 1);
+        Position3D expectedFocus = new(0.5, 0, 0);
+        DeviceRegistry registry = new();
+
+        // Act
+        StereoSpeaker? speaker = StereoSpeakerManager.CreateDevice(
+            new CreateStereoSpeakerArgs(
+                expectedPosition, expectedFocus, DataFilePath: DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(3))),
+            registry);
+
+        // Assert
+        Assert.IsNotNull(speaker);
+        Assert.AreEqual(expectedPosition, speaker.Position);
+        Assert.AreEqual(expectedFocus, speaker.FocusPosition);
+    }
+
+    /// <summary>
+    /// The focus position should be movable while the position stays put.
+    /// </summary>
+    [TestMethod]
+    public void TheFocusCanMoveWhileThePositionStaysPut()
+    {
+        // Arrange
+        Position3D newFocus = new(3, 1, 0);
+        DeviceRegistry registry = new();
+        StereoSpeaker speaker = NewSpeaker(registry);
+        Position3D expectedPosition = speaker.Position;
+
+        // Act
+        speaker.FocusPosition = newFocus;
+
+        // Assert
+        Assert.AreEqual(newFocus, speaker.FocusPosition);
+        Assert.AreEqual(expectedPosition, speaker.Position);
     }
 }

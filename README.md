@@ -668,7 +668,7 @@ There is one envelope for every POST, so you never need to go digging through th
 
 | Endpoint | `payload` |
 |---|---|
-| `POST /api/devices/create` | `{ "$type": "helloDevice", "message": "..." }` or `{ "$type": "lights", "minimumBrightness": 10, "maximumBrightness": 100, "red": 255, "green": 255, "blue": 255 }`, `{ "$type": "stereoSpeaker", "position": "Center", "maxVolume": 80 }`, `{ "$type": "projector" }`, `{ "$type": "airConditioner", "targetTemperature": 21 }`, `{ "$type": "motionSensor" }` |
+| `POST /api/devices/create` | `{ "$type": "helloDevice", "message": "..." }` or `{ "$type": "lights", "minimumBrightness": 10, "maximumBrightness": 100, "red": 255, "green": 255, "blue": 255 }`, `{ "$type": "stereoSpeaker", "layout": "Center", "position": { "x": 1.5, "y": -5, "z": 1.5 }, "focusPosition": { "x": 1.5, "y": 0, "z": 0 }, "maxVolume": 80 }`, `{ "$type": "projector" }`, `{ "$type": "airConditioner", "targetTemperature": 21 }`, `{ "$type": "motionSensor" }` |
 | `POST /api/devices/remove` | `{ "$type": "lights", "guid": "..." }` — use the removed device's own discriminator |
 | `POST /api/commands/set-message` | `{ "messages": { "<guid>": "new text" } }` |
 | `POST /api/commands/set-lights-rgb` | `{ "lights": ["<guid>"], "green": 10 }` — only the channels you supply change |
