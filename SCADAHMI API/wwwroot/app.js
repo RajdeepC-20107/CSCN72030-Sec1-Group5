@@ -480,13 +480,13 @@
       <tr data-motion-type="seat" data-motion-guid="${esc(s.guid)}" class="${state.selectedMotion?.guid===s.guid && state.selectedMotion?.type==='seat'?'selected':''}">
         <td class="mono">${esc(s.guid)}</td>
         <td>${esc(fmtPos(s.position))}</td>
-        <td>${statusChip(s.seatedOn ? 'Ok' : 'Unknown')} <span class="subtle">${s.seatedOn ? 'occupied' : 'empty'}</span></td>
+        <td><span class="subtle">${s.seatedOn ? 'occupied' : 'empty'}</span></td>
         <td>${esc(s.changeCount ?? 0)}</td>
       </tr>`).join('') : '<tr><td colspan="4" class="empty">No seats.</td></tr>';
     els.doorsTableBody.innerHTML = doors.length ? doors.map(d => `
       <tr data-motion-type="entranceDoor" data-motion-guid="${esc(d.guid)}" class="${state.selectedMotion?.guid===d.guid && state.selectedMotion?.type==='entranceDoor'?'selected':''}">
         <td class="mono">${esc(d.guid)}</td>
-        <td>${statusChip(d.opened ? 'Fault' : 'Ok')} <span class="subtle">${d.opened ? 'open' : 'closed'}</span></td>
+        <td><span class="subtle">${d.opened ? 'open' : 'closed'}</span></td>
         <td>${esc(d.changeCount ?? 0)}</td>
       </tr>`).join('') : '<tr><td colspan="3" class="empty">No doors.</td></tr>';
 
@@ -504,25 +504,29 @@
     if (!m) {
       els.motionDetail.innerHTML = '<div class="empty">No motion object selected.</div>';
       els.motionDetail.dataset.motionGuid = '';
+      els.motionDetail.dataset.motionType = '';
       return;
     }
 
-    const active = document.activeElement;
-    const editingInside = !!(active && els.motionDetail.contains(active) && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT'));
-    if (editingInside && els.motionDetail.dataset.motionGuid === m.guid) {
+    // Keep the existing controls when the same object is selected so selects/inputs
+    // are not destroyed during poll/snapshot refreshes (which closes dropdowns and
+    // can make the UI feel laggy).
+    if (els.motionDetail.dataset.motionGuid === m.guid && els.motionDetail.dataset.motionType === m.$type) {
       const raw = q('motionDetailRawJson');
       if (raw) raw.textContent = JSON.stringify(m, null, 2);
+      syncMotionDetailControls(m);
       return;
     }
 
     const isSeat = m.$type === 'seat';
     els.motionDetail.dataset.motionGuid = m.guid;
+    els.motionDetail.dataset.motionType = m.$type;
     els.motionDetail.innerHTML = `
       <div class="detail-grid">
         ${detailRow('Type', esc(isSeat ? 'Seat' : 'EntranceDoor'))}
         ${detailRow('GUID', `<span class="mono">${esc(m.guid)}</span> <button class="btn btn-small btn-secondary" id="copyMotionGuidBtn">Copy</button>`)}
         ${isSeat ? detailRow('Position', esc(fmtPos(m.position))) : ''}
-        ${isSeat ? detailRow('Occupied', `${statusChip(m.seatedOn ? 'Ok' : 'Unknown')} <span class="subtle">${m.seatedOn ? 'occupied' : 'empty'}</span>`) : detailRow('Opened', `${statusChip(m.opened ? 'Fault' : 'Ok')} <span class="subtle">${m.opened ? 'open' : 'closed'}</span>`)}
+        ${isSeat ? detailRow('Occupied', esc(m.seatedOn ? 'occupied' : 'empty')) : detailRow('Opened', esc(m.opened ? 'open' : 'closed'))}
         ${detailRow('Change count', esc(m.changeCount ?? 0))}
       </div>
       <div class="detail-section">
@@ -554,9 +558,15 @@
 
     q('copyMotionGuidBtn').addEventListener('click', async () => { await copyText(m.guid); toast('GUID copied.'); });
     if (isSeat) {
-      q('motionApplySeatBtn').addEventListener('click', () => runAction('Set seat occupied', () => postCommand('/api/commands/set-seat-occupied', { seats: { [m.guid]: q('motionSeatOccupied').value === 'true' } })));
+      const seatSelect = q('motionSeatOccupied');
+      seatSelect.addEventListener('pointerdown', (e) => e.stopPropagation());
+      seatSelect.addEventListener('click', (e) => e.stopPropagation());
+      q('motionApplySeatBtn').addEventListener('click', () => runAction('Set seat occupied', () => postCommand('/api/commands/set-seat-occupied', { seats: { [m.guid]: seatSelect.value === 'true' } })));
     } else {
-      q('motionApplyDoorBtn').addEventListener('click', () => runAction('Set door state', () => postCommand('/api/commands/set-door-open', { doors: { [m.guid]: q('motionDoorOpen').value === 'true' } })));
+      const doorSelect = q('motionDoorOpen');
+      doorSelect.addEventListener('pointerdown', (e) => e.stopPropagation());
+      doorSelect.addEventListener('click', (e) => e.stopPropagation());
+      q('motionApplyDoorBtn').addEventListener('click', () => runAction('Set door state', () => postCommand('/api/commands/set-door-open', { doors: { [m.guid]: doorSelect.value === 'true' } })));
     }
     q('motionRemoveBtn').addEventListener('click', async () => {
       if (!confirm(`Remove ${isSeat ? 'seat' : 'entrance door'} ${m.guid}?`)) return;
@@ -564,6 +574,16 @@
       state.selectedMotion = null;
       renderMotion(); renderMotionDetail();
     });
+  }
+
+  function syncMotionDetailControls(m) {
+    if (m.$type === 'seat') {
+      const seatSelect = q('motionSeatOccupied');
+      if (seatSelect && document.activeElement !== seatSelect) seatSelect.value = String(!!m.seatedOn);
+    } else if (m.$type === 'entranceDoor') {
+      const doorSelect = q('motionDoorOpen');
+      if (doorSelect && document.activeElement !== doorSelect) doorSelect.value = String(!!m.opened);
+    }
   }
 
   function renderCreateDeviceFields() {

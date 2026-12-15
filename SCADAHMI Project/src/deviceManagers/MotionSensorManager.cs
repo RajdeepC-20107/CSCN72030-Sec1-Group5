@@ -71,7 +71,7 @@ public class MotionSensorManager : IDeviceManager<MotionSensor, CreateMotionSens
             senseables.Subscribe(seat);
         }
 
-        device.Sensed += (_, senseable) => HandleSensed(senseable, show, registry);
+        device.Sensed += (_, senseable) => HandleSensed(senseable, show, registry, senseables);
         return device;
     }
 
@@ -133,22 +133,25 @@ public class MotionSensorManager : IDeviceManager<MotionSensor, CreateMotionSens
 
     /// <summary>
     /// Runs what should happen when an observed object changed. A seat
-    /// being sat on or left and the entrance door being opened or closed
-    /// all do the same thing: while the show plays, the lights rise to
-    /// <see cref="LightsManager.MOTION_LEVEL"/>. Two sensors that observe the
-    /// same object and see the same change only do it once.
+    /// occupancy change rebalances speakers for the occupied seats. Any sensed
+    /// motion during a playing show raises the lights; an entrance door opening
+    /// uses a temporary timed brighten. Two sensors that observe the same object
+    /// and see the same change only handle it once.
     /// </summary>
     /// <param name="senseable">The object that changed.</param>
     /// <param name="show">Defaults to ShowState.Instance.</param>
     /// <param name="registry">Defaults to DeviceRegistry.Instance.</param>
-    /// <returns>True when the lights were raised.</returns>
+    /// <param name="senseables">Defaults to MotionSenseableRegistry.Instance.</param>
+    /// <returns>True when an action was taken.</returns>
     public static bool HandleSensed(
         IMotionSenseable senseable,
         ShowState? show = null,
-        DeviceRegistry? registry = null)
+        DeviceRegistry? registry = null,
+        MotionSenseableRegistry? senseables = null)
     {
         show ??= ShowState.Instance;
         registry ??= DeviceRegistry.Instance;
+        senseables ??= MotionSenseableRegistry.Instance;
 
         lock (handledGate)
         {
@@ -162,12 +165,26 @@ public class MotionSensorManager : IDeviceManager<MotionSensor, CreateMotionSens
             last.Value = current;
         }
 
-        if (!show.Playing)
+        switch (senseable)
         {
-            return false;
-        }
+            case Seat:
+            {
+                bool rebalanced = StereoSpeakerManager.RebalanceToTakenSeats(registry, senseables);
+                bool raised = false;
+                if (show.Playing)
+                {
+                    LightsManager.RaiseForMotion(registry);
+                    raised = true;
+                }
 
-        LightsManager.RaiseForMotion(registry);
-        return true;
+                return rebalanced || raised;
+            }
+
+            case EntranceDoor door when door.Opened:
+                return LightsManager.BrightenForDoor(show, registry);
+
+            default:
+                return false;
+        }
     }
 }

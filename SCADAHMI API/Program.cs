@@ -120,14 +120,49 @@ motionSenseableRegistry.Changed += (_, version) => PublishState(version);
 // Polling is an internal process, not a command: it does not go through the
 // CommandBus and is never written to the command log.
 DevicePoller devicePoller = app.Services.GetRequiredService<DevicePoller>();
+ShowState showState = app.Services.GetRequiredService<ShowState>();
+
 // The lights follow the show: they dim when it starts and come back when it ends.
 // Motion sensors raise them while it plays, through MotionSensorManager.
-LightsManager.FollowShow(app.Services.GetRequiredService<ShowState>(), deviceRegistry);
-devicePoller.Start();
-app.Logger.LogInformation(
-    "Polling data-file devices every {IntervalSeconds} s.",
-    DevicePoller.DefaultInterval.TotalSeconds
-);
+LightsManager.FollowShow(showState, deviceRegistry);
+
+// Motion-senseable commands can change state without going through a motion sensor.
+// Rebalance speakers after seat occupancy commands, and brighten lights when a door opens.
+CommandBus.CommandExecuted += (_, e) =>
+{
+    if (!e.VersionChanged)
+    {
+        return;
+    }
+
+    switch (e.Args)
+    {
+        case SetSeatOccupiedCommandArgs seatArgs:
+            bool observedBySensor = deviceRegistry.GetDevicesOfType<MotionSensor>()
+                .Any(sensor => seatArgs.SeatOccupancies.Any(pair => sensor.Observed.Contains(pair.Seat)));
+            if (!observedBySensor)
+            {
+                StereoSpeakerManager.RebalanceToTakenSeats(deviceRegistry, motionSenseableRegistry);
+            }
+            break;
+
+        case SetEntranceDoorOpenCommandArgs doorArgs:
+            if (doorArgs.DoorStates.Any(pair => pair.Opened))
+            {
+                LightsManager.BrightenForDoor(showState, deviceRegistry);
+            }
+            break;
+    }
+};
+
+/**
+ * !!!! Device poller start is here, comment out to disable !!!!
+ */
+// devicePoller.Start();
+// app.Logger.LogInformation(
+//     "Polling data-file devices every {IntervalSeconds} s.",
+//     DevicePoller.DefaultInterval.TotalSeconds
+// );
 
 // Every command the bus runs is logged, including ones that changed nothing.
 // The device poll is not a command and never reaches this subscription.

@@ -52,8 +52,7 @@ public class LogsController(AppDbContext db) : ControllerBase
 
         int total = await query.CountAsync();
         List<ApiEvent> items = await query
-            .OrderByDescending(e => e.OccurredAt)
-            .ThenByDescending(e => e.Id)
+            .OrderByDescending(e => e.Id)
             .Skip(skip)
             .Take(take)
             .ToListAsync();
@@ -89,8 +88,7 @@ public class LogsController(AppDbContext db) : ControllerBase
 
         int total = await query.CountAsync();
         List<CommandEvent> items = await query
-            .OrderByDescending(e => e.OccurredAt)
-            .ThenByDescending(e => e.Id)
+            .OrderByDescending(e => e.Id)
             .Skip(skip)
             .Take(take)
             .ToListAsync();

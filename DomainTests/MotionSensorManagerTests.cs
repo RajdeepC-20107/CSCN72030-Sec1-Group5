@@ -115,6 +115,7 @@ public sealed class MotionSensorManagerTests
             0, 100, null, null, null, DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(1))), registry)!;
         LightsManager.SetBrightness([(lights, 20)], registry);
         ShowState show = new();
+        LightsManager.FollowShow(show, registry);
         show.Start();
         EntranceDoor door = new();
         door.Opened = true;
@@ -125,6 +126,7 @@ public sealed class MotionSensorManagerTests
         // Assert
         Assert.IsTrue(raised);
         Assert.AreEqual(expectedBrightness, lights.TargetBrightness);
+        LightsManager.ResetDoorBrightenStateForTests(registry);
     }
 
     /// <summary>
@@ -155,12 +157,125 @@ public sealed class MotionSensorManagerTests
     /// The same change seen twice, as two sensors observing one object would,
     /// should be handled once.
     /// </summary>
+    /// <summary>
+    /// A seat occupancy change should rebalance speakers to occupied seats.
+    /// </summary>
+    [TestMethod]
+    public void HandleSensedSeatChangeRebalancesSpeakers()
+    {
+        // Arrange
+        DeviceRegistry registry = new();
+        MotionSenseableRegistry senseables = new();
+        StereoSpeaker left = StereoSpeakerManager.CreateDevice(new CreateStereoSpeakerArgs(
+            new(0, 0, 0), new(0, 0, 0), 100, null), registry)!;
+        StereoSpeaker right = StereoSpeakerManager.CreateDevice(new CreateStereoSpeakerArgs(
+            new(10, 0, 0), new(0, 0, 0), 100, null), registry)!;
+        StereoSpeakerManager.SetVolume([(left, 50), (right, 50)], registry);
+        Seat seat = new(new Position3D(8, 0, 0));
+        senseables.Subscribe(seat);
+        seat.SeatedOn = true;
+
+        // Act
+        bool handled = MotionSensorManager.HandleSensed(seat, new ShowState(), registry, senseables);
+
+        // Assert
+        Assert.IsTrue(handled);
+        Assert.AreEqual(80.0, left.Volume, 0.001);
+        Assert.AreEqual(20.0, right.Volume, 0.001);
+        Assert.AreEqual(new Position3D(8, 0, 0), left.FocusPosition);
+    }
+
+    /// <summary>
+    /// The same seat change should not rebalance speakers twice.
+    /// </summary>
+    [TestMethod]
+    public void HandleSensedSeatChangeDedupesSameChange()
+    {
+        // Arrange
+        DeviceRegistry registry = new();
+        MotionSenseableRegistry senseables = new();
+        StereoSpeaker left = StereoSpeakerManager.CreateDevice(new CreateStereoSpeakerArgs(
+            new(0, 0, 0), new(0, 0, 0), 100, null), registry)!;
+        StereoSpeaker right = StereoSpeakerManager.CreateDevice(new CreateStereoSpeakerArgs(
+            new(10, 0, 0), new(0, 0, 0), 100, null), registry)!;
+        StereoSpeakerManager.SetVolume([(left, 50), (right, 50)], registry);
+        Seat seat = new(new Position3D(8, 0, 0));
+        senseables.Subscribe(seat);
+        seat.SeatedOn = true;
+        MotionSensorManager.HandleSensed(seat, new ShowState(), registry, senseables);
+        StereoSpeakerManager.SetVolume([(left, 10), (right, 10)], registry);
+
+        // Act
+        bool handled = MotionSensorManager.HandleSensed(seat, new ShowState(), registry, senseables);
+
+        // Assert
+        Assert.IsFalse(handled);
+        Assert.AreEqual(10.0, left.Volume, 0.001);
+        Assert.AreEqual(10.0, right.Volume, 0.001);
+    }
+
+    /// <summary>
+    /// A door opening while the show plays should brighten lights temporarily.
+    /// </summary>
+    [TestMethod]
+    public async Task HandleSensedOpenDoorBrightensTemporarilyDuringShow()
+    {
+        // Arrange
+        LightsManager.ResetDoorBrightenStateForTests();
+        DeviceRegistry registry = new();
+        Lights lights = LightsManager.CreateDevice(new CreateLightsArgs(
+            0, 100, null, null, null, DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(1))), registry)!;
+        LightsManager.SetBrightness([(lights, 40)], registry);
+        ShowState show = new();
+        LightsManager.FollowShow(show, registry);
+        show.Start();
+        EntranceDoor door = new();
+        door.Opened = true;
+
+        // Act
+        bool handled = MotionSensorManager.HandleSensed(door, show, registry, new MotionSenseableRegistry());
+
+        // Assert
+        Assert.IsTrue(handled);
+        Assert.AreEqual(LightsManager.MOTION_LEVEL, lights.TargetBrightness);
+        await Task.Delay(60);
+        Assert.AreEqual(LightsManager.MOTION_LEVEL, lights.TargetBrightness);
+        LightsManager.ResetDoorBrightenStateForTests();
+    }
+
+    /// <summary>
+    /// A closed door should not trigger the door-brighten behavior.
+    /// </summary>
+    [TestMethod]
+    public void HandleSensedClosedDoorDoesNothing()
+    {
+        // Arrange
+        DeviceRegistry registry = new();
+        Lights lights = LightsManager.CreateDevice(new CreateLightsArgs(
+            0, 100, null, null, null, DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(1))), registry)!;
+        LightsManager.SetBrightness([(lights, 20)], registry);
+        ShowState show = new();
+        show.Start();
+        EntranceDoor door = new() { Opened = false };
+        door.Opened = false; // no change, but ensure closed
+
+        // Act
+        bool handled = MotionSensorManager.HandleSensed(door, show, registry, new MotionSenseableRegistry());
+
+        // Assert
+        Assert.IsFalse(handled);
+        Assert.AreEqual(20, lights.TargetBrightness);
+    }
+
     [TestMethod]
     public void HandleSensedHandlesTheSameChangeOnce()
     {
         // Arrange
         DeviceRegistry registry = new();
+        LightsManager.CreateDevice(new CreateLightsArgs(
+            0, 100, null, null, null, DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(1))), registry);
         ShowState show = new();
+        LightsManager.FollowShow(show, registry);
         show.Start();
         EntranceDoor door = new();
         door.Opened = true;
@@ -172,6 +287,7 @@ public sealed class MotionSensorManagerTests
         // Assert
         Assert.IsTrue(first);
         Assert.IsFalse(second);
+        LightsManager.ResetDoorBrightenStateForTests(registry);
     }
 
     /// <summary>
@@ -182,18 +298,24 @@ public sealed class MotionSensorManagerTests
     {
         // Arrange
         DeviceRegistry registry = new();
+        LightsManager.CreateDevice(new CreateLightsArgs(
+            0, 100, null, null, null, DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(1))), registry);
         ShowState show = new();
+        LightsManager.FollowShow(show, registry);
         show.Start();
         EntranceDoor door = new();
         door.Opened = true;
         MotionSensorManager.HandleSensed(door, show, registry);
         door.Opened = false;
+        MotionSensorManager.HandleSensed(door, show, registry); // closed change (deduped from brighten action)
+        door.Opened = true; // new open change
 
         // Act
         bool handled = MotionSensorManager.HandleSensed(door, show, registry);
 
         // Assert
         Assert.IsTrue(handled);
+        LightsManager.ResetDoorBrightenStateForTests(registry);
     }
 
     /// <summary>
