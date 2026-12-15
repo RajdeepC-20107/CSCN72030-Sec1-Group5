@@ -12,12 +12,38 @@ public class MotionSenseableRegistry
     /// <summary>
     /// The global MotionSenseableRegistry singleton.
     /// </summary>
-    public static MotionSenseableRegistry Instance { get; } = new();
+    public static MotionSenseableRegistry Instance { get; } = new(StateRevision.Shared);
+
+    private readonly ConcurrentDictionary<Guid, IMotionSenseable> senseables = new();
+    private readonly StateRevision revision;
+
+    public MotionSenseableRegistry() : this(new StateRevision()) { }
+
+    public MotionSenseableRegistry(StateRevision revision)
+    {
+        this.revision = revision;
+    }
 
     /// <summary>
-    /// The container for all senseable objects.
+    /// Raised whenever the registry revision advances.
     /// </summary>
-    private readonly ConcurrentDictionary<Guid, IMotionSenseable> senseables = new();
+    public event EventHandler<int>? Changed;
+
+    /// <summary>
+    /// Monotonic revision of the registry; clients use it to detect changes.
+    /// </summary>
+    public int Version => revision.Current;
+
+    /// <summary>
+    /// Bumps the revision after an object or its state has changed.
+    /// </summary>
+    /// <returns>The new shared revision.</returns>
+    public int MarkChanged()
+    {
+        int next = revision.Next();
+        Changed?.Invoke(this, next);
+        return next;
+    }
 
     /// <summary>
     /// Adds an object so motion sensors can observe it.
@@ -26,7 +52,13 @@ public class MotionSenseableRegistry
     /// <returns>False when the object is already in the registry.</returns>
     public bool Subscribe(IMotionSenseable senseable)
     {
-        return senseables.TryAdd(senseable.Guid, senseable);
+        if (!senseables.TryAdd(senseable.Guid, senseable))
+        {
+            return false;
+        }
+
+        MarkChanged();
+        return true;
     }
 
     /// <summary>
@@ -36,7 +68,13 @@ public class MotionSenseableRegistry
     /// <returns>False when the object was not in the registry.</returns>
     public bool Unsubscribe(IMotionSenseable senseable)
     {
-        return senseables.TryRemove(senseable.Guid, out _);
+        if (!senseables.TryRemove(senseable.Guid, out _))
+        {
+            return false;
+        }
+
+        MarkChanged();
+        return true;
     }
 
     /// <summary>

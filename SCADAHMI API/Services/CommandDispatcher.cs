@@ -9,8 +9,11 @@ namespace SCADAHMI_API.Services;
 /// Translates transport envelopes into domain commands. Knows nothing
 /// about HTTP or SignalR, so it can be reused by any client adapter.
 /// </summary>
-public sealed class CommandDispatcher(DeviceRegistry registry)
+public sealed class CommandDispatcher(
+    DeviceRegistry registry,
+    MotionSenseableRegistry? senseables = null)
 {
+    private readonly MotionSenseableRegistry senseables = senseables ?? MotionSenseableRegistry.Instance;
     /// <summary>
     /// The method used to dispatch existing commands.
     /// </summary>
@@ -40,6 +43,10 @@ public sealed class CommandDispatcher(DeviceRegistry registry)
             SetProjectorBrightness(projectorBrightness),
         SetAirConditionerTargetRequest airConditionerTarget =>
             SetAirConditionerTarget(airConditionerTarget),
+        SetSeatOccupiedRequest seatOccupied =>
+            SetSeatOccupied(seatOccupied),
+        SetEntranceDoorOpenRequest doorOpen =>
+            SetEntranceDoorOpen(doorOpen),
         _ => 
             new ApiResponse(
                 Normalize(request.RequestId),
@@ -427,6 +434,76 @@ public sealed class CommandDispatcher(DeviceRegistry registry)
             ).ToList();
 
             AirConditionerManager.SetTargetTemperature(conditioners, registry);
+
+            return new ApiResponse(requestId, true);
+        }
+        catch (Exception ex)
+        {
+            return new ApiResponse(requestId, false, Error: ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Dispatches the SetSeatOccupiedCommand.
+    /// </summary>
+    private ApiResponse SetSeatOccupied(SetSeatOccupiedRequest request)
+    {
+        string requestId = Normalize(request.RequestId);
+
+        if (request.Payload?.Seats is null || request.Payload.Seats.Count == 0)
+        {
+            return new ApiResponse(requestId, false, Error: "payload and/or seats must not be empty.");
+        }
+
+        try
+        {
+            List<(Seat, bool)> seats = (
+                from seat in senseables.GetAllOfType<Seat>()
+                where request.Payload.Seats.TryGetValue(seat.Guid, out _)
+                select (seat, request.Payload.Seats[seat.Guid])
+            ).ToList();
+
+            CommandBus.Publish(
+                new SetSeatOccupiedCommand(),
+                new SetSeatOccupiedCommandArgs(seats),
+                senseables,
+                registry
+            );
+
+            return new ApiResponse(requestId, true);
+        }
+        catch (Exception ex)
+        {
+            return new ApiResponse(requestId, false, Error: ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Dispatches the SetEntranceDoorOpenCommand.
+    /// </summary>
+    private ApiResponse SetEntranceDoorOpen(SetEntranceDoorOpenRequest request)
+    {
+        string requestId = Normalize(request.RequestId);
+
+        if (request.Payload?.Doors is null || request.Payload.Doors.Count == 0)
+        {
+            return new ApiResponse(requestId, false, Error: "payload and/or doors must not be empty.");
+        }
+
+        try
+        {
+            List<(EntranceDoor, bool)> doors = (
+                from door in senseables.GetAllOfType<EntranceDoor>()
+                where request.Payload.Doors.TryGetValue(door.Guid, out _)
+                select (door, request.Payload.Doors[door.Guid])
+            ).ToList();
+
+            CommandBus.Publish(
+                new SetEntranceDoorOpenCommand(),
+                new SetEntranceDoorOpenCommandArgs(doors),
+                senseables,
+                registry
+            );
 
             return new ApiResponse(requestId, true);
         }

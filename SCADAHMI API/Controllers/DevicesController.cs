@@ -18,6 +18,8 @@ namespace SCADAHMI_API.Controllers;
 [ApiController]
 public class DevicesController(
     DeviceRegistry registry,
+    MotionSenseableRegistry motionSenseableRegistry,
+    DeviceStateNotifier notifier,
     EventLogService eventLog
 ) : ControllerBase
 {
@@ -64,8 +66,8 @@ public class DevicesController(
             CreateAirConditionerPayload ac => AirConditionerManager.CreateDevice(
                 new CreateAirConditionerArgs(ac.TargetTemperature), registry
             ),
-            CreateMotionSensorPayload => MotionSensorManager.CreateDevice(
-                new CreateMotionSensorArgs(), registry
+            CreateMotionSensorPayload motion => MotionSensorManager.CreateDevice(
+                new CreateMotionSensorArgs(motion.DataFilePath, motion.SeatCount), registry
             ),
             _ => null
         };
@@ -159,12 +161,12 @@ public class DevicesController(
     {
         // A client that has never fetched a snapshot (since == 0) always
         // gets the full state; otherwise 304 means "nothing changed".
-        if (since > 0 && since >= registry.Version) 
+        if (since > 0 && since >= notifier.Version)
         {
             return StatusCode(StatusCodes.Status304NotModified);
         }
 
-        return Ok(DeviceSnapshotFactory.Create(registry, registry.Version));
+        return Ok(DeviceSnapshotFactory.Create(registry, motionSenseableRegistry, notifier.Version));
     }
 
     /// <summary>
@@ -190,7 +192,7 @@ public class DevicesController(
     /// <returns></returns>
     private IActionResult Respond(ApiRequest request, ApiResponse response, int statusCode)
     {
-        eventLog.EnqueueRequest(request, response, statusCode, registry.Version);
+        eventLog.EnqueueRequest(request, response, statusCode, notifier.Version);
         return StatusCode(statusCode, response);
     }
 }
