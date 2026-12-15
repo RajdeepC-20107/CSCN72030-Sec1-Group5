@@ -9,7 +9,7 @@ namespace SCADAHMI_API.Contracts.DTOs;
 /// <param name="Name"></param>
 [JsonDerivedType(typeof(HelloDeviceStateDto), "helloDevice")]
 [JsonDerivedType(typeof(LightsStateDto), "lights")]
-[JsonDerivedType(typeof(StereoSpeakerStateDto), "stereoSpeaker")]
+[JsonDerivedType(typeof(AudioOutputChannelStateDto), "audioOutputChannel")]
 [JsonDerivedType(typeof(ProjectorStateDto), "projector")]
 [JsonDerivedType(typeof(AirConditionerStateDto), "airConditioner")]
 [JsonDerivedType(typeof(MotionSensorStateDto), "motionSensor")]

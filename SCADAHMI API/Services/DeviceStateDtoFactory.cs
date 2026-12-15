@@ -18,8 +18,8 @@ public static class DeviceStateDtoFactory
     public static DeviceStateDto Create(Device device) => device switch
     {
         HelloDevice hello => new HelloDeviceStateDto(hello),
+        AudioOutputChannel output => new AudioOutputChannelStateDto(output),
         Lights lights => new LightsStateDto(lights),
-        StereoSpeaker speaker => new StereoSpeakerStateDto(speaker),
         Projector projector => new ProjectorStateDto(projector),
         AirConditioner ac => new AirConditionerStateDto(ac),
         MotionSensor sensor => new MotionSensorStateDto(sensor),

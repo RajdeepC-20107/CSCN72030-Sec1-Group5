@@ -8,7 +8,6 @@ namespace SCADAHMI_API.Contracts.Requests.CreateDevice;
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "$type")]
 [JsonDerivedType(typeof(CreateHelloDevicePayload), "helloDevice")]
 [JsonDerivedType(typeof(CreateLightsPayload), "lights")]
-[JsonDerivedType(typeof(CreateStereoSpeakerPayload), "stereoSpeaker")]
 [JsonDerivedType(typeof(CreateProjectorPayload), "projector")]
 [JsonDerivedType(typeof(CreateAirConditionerPayload), "airConditioner")]
 [JsonDerivedType(typeof(CreateMotionSensorPayload), "motionSensor")]

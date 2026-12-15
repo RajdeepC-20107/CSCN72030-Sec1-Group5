@@ -9,8 +9,10 @@ namespace SCADAHMI_API.Services;
 /// Translates transport envelopes into domain commands. Knows nothing
 /// about HTTP or SignalR, so it can be reused by any client adapter.
 /// </summary>
-public sealed class CommandDispatcher(DeviceRegistry registry)
+public sealed class CommandDispatcher(DeviceRegistry registry, Action<string, EqProfile> applyEqualizer)
 {
+    private readonly Action<string, EqProfile> _applyEqualizer = applyEqualizer;
+
     /// <summary>
     /// The method used to dispatch existing commands.
     /// </summary>
@@ -28,10 +30,6 @@ public sealed class CommandDispatcher(DeviceRegistry registry)
             SetLightsRGB(lightsRGB),
         SetLightsBrightnessRequest lightsBrightness =>
             SetLightsBrightness(lightsBrightness),
-        SetSpeakerMaxVolumeRequest maxVolume =>
-            SetSpeakerMaxVolume(maxVolume),
-        SetSpeakerVolumeRequest volume =>
-            SetSpeakerVolume(volume),
         SetProjectorPowerRequest projectorPower =>
             SetProjectorPower(projectorPower),
         SetProjectorBrightnessRequest projectorBrightness =>
@@ -40,6 +38,8 @@ public sealed class CommandDispatcher(DeviceRegistry registry)
             SetAirConditionerTarget(airConditionerTarget),
         PlaybackCommandRequest playback =>
             ControlPlayback(playback),
+        SetEqualizerRequest equalizer =>
+            SetEqualizer(equalizer),
         _ => 
             new ApiResponse(
                 Normalize(request.RequestId),
@@ -217,83 +217,6 @@ public sealed class CommandDispatcher(DeviceRegistry registry)
         }
     }
 
-    /// <summary>
-    /// Dispatches the SetSpeakerMaxVolumeCommand.
-    /// </summary>
-    /// <param name="request"></param>
-    /// <returns>An API response concerning the success or failure of the command dispatch.</returns>
-    private ApiResponse SetSpeakerMaxVolume(SetSpeakerMaxVolumeRequest request)
-    {
-        string requestId = Normalize(request.RequestId);
-
-        if (request.Payload?.Speakers is null || request.Payload.Speakers.Count == 0)
-        {
-            return new ApiResponse(requestId, false, Error: "payload and/or guids must not be empty.");
-        }
-
-        if (!IsPercent(request.Payload.MaxVolume))
-        {
-            return new ApiResponse(requestId, false, Error: "The maximum volume must be from 0 to 100.");
-        }
-
-        try
-        {
-            List<(StereoSpeaker, double)> speakers = (
-                from d in registry.GetDevicesOfType<StereoSpeaker>()
-                where request.Payload.Speakers.Contains(d.Guid)
-                select (d, request.Payload.MaxVolume)
-            ).ToList();
-
-            StereoSpeakerManager.SetMaxVolume(speakers, registry);
-
-            return new ApiResponse(requestId, true);
-        }
-        catch (Exception ex)
-        {
-            return new ApiResponse(requestId, false, Error: ex.Message);
-        }
-    }
-
-    /// <summary>
-    /// Dispatches the SetSpeakerVolumeCommand.
-    /// </summary>
-    /// <param name="request"></param>
-    /// <returns>An API response concerning the success or failure of the command dispatch.</returns>
-    private ApiResponse SetSpeakerVolume(SetSpeakerVolumeRequest request)
-    {
-        string requestId = Normalize(request.RequestId);
-
-        if (request.Payload?.Speakers is null || request.Payload.Speakers.Count == 0)
-        {
-            return new ApiResponse(requestId, false, Error: "payload and/or guids must not be empty.");
-        }
-
-        if (!double.IsFinite(request.Payload.Volume) || request.Payload.Volume < 0)
-        {
-            return new ApiResponse(requestId, false, Error: "The volume must be 0 or more.");
-        }
-
-        try
-        {
-            List<(StereoSpeaker, double)> speakers = (
-                from d in registry.GetDevicesOfType<StereoSpeaker>()
-                where request.Payload.Speakers.Contains(d.Guid)
-                select (d, request.Payload.Volume)
-            ).ToList();
-
-            StereoSpeakerManager.SetVolume(speakers, registry);
-
-            return new ApiResponse(requestId, true);
-        }
-        catch (Exception ex)
-        {
-            return new ApiResponse(requestId, false, Error: ex.Message);
-        }
-    }
-
-    /// <summary>
-    /// Dispatches the SetProjectorPowerCommand.
-    /// </summary>
     /// <param name="request"></param>
     /// <returns>An API response concerning the success or failure of the command dispatch.</returns>
     private ApiResponse SetProjectorPower(SetProjectorPowerRequest request)
@@ -415,12 +338,49 @@ public sealed class CommandDispatcher(DeviceRegistry registry)
         }
     }
 
-    /// <summary>
-    /// Dispatches the AudioPlaybackCommand. Succeeds only when every targeted
-    /// playback device reports that the player did what was asked.
-    /// </summary>
-    /// <param name="request"></param>
-    /// <returns>An API response concerning the success or failure of the command dispatch.</returns>
+    /// <summary>Validates and dispatches an output-specific equalizer profile.</summary>
+    private ApiResponse SetEqualizer(SetEqualizerRequest request)
+    {
+        string requestId = Normalize(request.RequestId);
+        if (request.Payload is null)
+            return new ApiResponse(requestId, false, Error: "payload must be provided.");
+        if (string.IsNullOrWhiteSpace(request.Payload.DeviceUid))
+            return new ApiResponse(requestId, false, Error: "payload.deviceUid must identify a detected output.");
+        if (request.Payload.Bands is null)
+            return new ApiResponse(requestId, false, Error: "payload.bands must be provided (an empty array disables EQ bands).");
+        if (!registry.GetDevicesOfType<AudioOutputChannel>().Any(x => x.Uid == request.Payload.DeviceUid))
+            return new ApiResponse(requestId, false, Error: "The selected output is not currently detected.");
+        if (request.Payload.Bands.Count > EqProfile.MaxBands)
+            return new ApiResponse(requestId, false, Error: $"At most {EqProfile.MaxBands} equalizer bands are supported.");
+
+        try
+        {
+            var bands = new List<EqBand>();
+            foreach (EqualizerBandPayload band in request.Payload.Bands)
+            {
+                if (string.IsNullOrWhiteSpace(band.Type)
+                    || char.IsAsciiDigit(band.Type.Trim()[0])
+                    || !Enum.TryParse(band.Type.Trim(), ignoreCase: true, out BandType type)
+                    || !Enum.IsDefined(type))
+                    return new ApiResponse(requestId, false, Error: "Band type must be Peaking, Lowshelf, or Highshelf.");
+                if (!double.IsFinite(band.FrequencyHz) || !double.IsFinite(band.GainDb) || !double.IsFinite(band.Q))
+                    return new ApiResponse(requestId, false, Error: "Band frequency, gain, and Q must be finite numbers.");
+                bands.Add(new EqBand(type, band.FrequencyHz, band.GainDb, band.Q));
+            }
+
+            var profile = new EqProfile(bands);
+            CommandBus.Publish(
+                new SetEqualizerCommand(),
+                new SetEqualizerCommandArgs(request.Payload.DeviceUid, profile, _applyEqualizer),
+                registry);
+            return new ApiResponse(requestId, true);
+        }
+        catch (Exception ex)
+        {
+            return new ApiResponse(requestId, false, Error: ex.Message);
+        }
+    }
+
     private ApiResponse ControlPlayback(PlaybackCommandRequest request)
     {
         string requestId = Normalize(request.RequestId);

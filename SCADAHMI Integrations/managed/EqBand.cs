@@ -1,0 +1,1 @@
+public sealed record EqBand(BandType Type, double FreqHz, double GainDb, double Q = 1.0);

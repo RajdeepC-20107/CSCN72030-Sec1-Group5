@@ -16,12 +16,10 @@
     <None Update="data\**\*.csv" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
-  <!-- The native macOS library (MediaRemote playback control). Referencing the
-       project makes MSBuild build it first, which runs cmake; its output is not
-       used as a .NET reference. -->
+  <!-- Native macOS integrations and managed CamillaDSP/CoreAudio helpers. -->
   <ItemGroup>
     <ProjectReference Include="../SCADAHMI Integrations/SCADAHMI Integrations.csproj"
-                      ReferenceOutputAssembly="false" />
+                      ReferenceOutputAssembly="true" />
   </ItemGroup>
 
   <!-- The built dylib is copied next to this assembly, and so, like the data

@@ -111,16 +111,22 @@ Content-Type: application/json
   }
 }
 
-### Create a StereoSpeaker (position: FrontLeft, Center, Surround or Rear)
-POST {{SCADAHMI_API_HostAddress}}/api/devices/create
+### Discover physical stereo outputs and their saved EQ profiles
+GET {{SCADAHMI_API_HostAddress}}/api/equalizer/outputs
+
+### Set an EQ profile for a detected output channel (use a UID from the GET response)
+PUT {{SCADAHMI_API_HostAddress}}/api/equalizer
 Content-Type: application/json
 
 {
-  "requestId": "demo-create-speaker",
+  "requestId": "set-eq-demo",
   "payload": {
-    "$type": "stereoSpeaker",
-    "position": "Center",
-    "maxVolume": 80
+    "deviceUid": "REPLACE_WITH_COREAUDIO_UID",
+    "bands": [
+      { "type": "Lowshelf", "frequencyHz": 100, "gainDb": 2.0, "q": 0.707 },
+      { "type": "Peaking", "frequencyHz": 1000, "gainDb": -1.5, "q": 1.0 },
+      { "type": "Highshelf", "frequencyHz": 10000, "gainDb": 1.0, "q": 0.707 }
+    ]
   }
 }
 
@@ -213,3 +219,4 @@ POST {{SCADAHMI_API_HostAddress}}/api/show/start
 
 ### Show: end (pauses and restores the lights)
 POST {{SCADAHMI_API_HostAddress}}/api/show/end
+

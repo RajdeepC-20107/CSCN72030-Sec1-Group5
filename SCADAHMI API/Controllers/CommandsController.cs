@@ -42,14 +42,6 @@ public class CommandsController(
     public IActionResult SetLightsBrightness(SetLightsBrightnessRequest request)
         => StandardDispatch(request);
 
-    [HttpPost("set-max-volume")]
-    public IActionResult SetSpeakerMaxVolume(SetSpeakerMaxVolumeRequest request)
-        => StandardDispatch(request);
-
-    [HttpPost("set-volume")]
-    public IActionResult SetSpeakerVolume(SetSpeakerVolumeRequest request)
-        => StandardDispatch(request);
-
     [HttpPost("set-projector-power")]
     public IActionResult SetProjectorPower(SetProjectorPowerRequest request)
         => StandardDispatch(request);

@@ -20,7 +20,6 @@ let lastDeviceKey = "";
 // Discriminator -> label used for the data-file device types.
 const dataFileTypes = {
     lights: "Lights",
-    stereoSpeaker: "StereoSpeaker",
     projector: "Projector",
     airConditioner: "AirConditioner",
     motionSensor: "MotionSensor"
@@ -236,10 +235,10 @@ function renderSnapshot(snapshot, source) {
             });
 
             controls.append(rgbInputs.red, rgbInputs.green, rgbInputs.blue, setRgbButton);
-        } else if (device.$type === "stereoSpeaker") {
+        } else if (device.$type === "audioOutputChannel") {
             appendProps(info,
-                `${device.position} · volume ${formatNumber(device.volume)}% ` +
-                `(max ${formatNumber(device.maxVolume, 0)}%) · balance ${formatNumber(device.balance)}`);
+                `CoreAudio ${device.coreAudioUid} · channel ${device.channelIndex + 1} ` +
+                `of ${device.outputChannels} · ${device.bands?.length ?? 0} EQ band(s)`);
         } else if (device.$type === "projector") {
             appendProps(info,
                 `power: ${device.powerOn ? "on" : "off"} · brightness ${formatNumber(device.brightness)}% · ` +
@@ -263,12 +262,14 @@ function renderSnapshot(snapshot, source) {
 
         // The remove payload needs this device's own discriminator, not a
         // hardcoded one, otherwise Lights cannot be removed from the UI.
-        const removeButton = document.createElement("button");
-        removeButton.className = "small danger";
-        removeButton.textContent = "Remove";
-        removeButton.title = `Remove device ${device.guid}`;
-        removeButton.addEventListener("click", () => removeDevice(device));
-        controls.append(removeButton);
+        if (device.$type !== "audioOutputChannel") {
+            const removeButton = document.createElement("button");
+            removeButton.className = "small danger";
+            removeButton.textContent = "Remove";
+            removeButton.title = `Remove device ${device.guid}`;
+            removeButton.addEventListener("click", () => removeDevice(device));
+            controls.append(removeButton);
+        }
 
         row.append(info, controls);
         deviceList.appendChild(row);
@@ -356,17 +357,6 @@ function readOptionalDecimal(id, min, max) {
         return NaN;
     }
     return value;
-}
-
-async function createSpeaker() {
-    const payload = {
-        $type: "stereoSpeaker",
-        position: document.getElementById("createSpeakerPosition").value,
-        maxVolume: readOptionalDecimal("createSpeakerMaxVolume", 0, 100)
-    };
-    if (Number.isNaN(payload.maxVolume)) return;
-
-    await postJson("/api/devices/create", { payload }, `Create ${payload.position} speaker`);
 }
 
 async function createAirConditioner() {
@@ -467,7 +457,6 @@ async function checkChanges() {
 
 document.getElementById("createButton").addEventListener("click", createDevice);
 document.getElementById("createLightsButton").addEventListener("click", createLights);
-document.getElementById("createSpeakerButton").addEventListener("click", createSpeaker);
 document.getElementById("createAcButton").addEventListener("click", createAirConditioner);
 document.getElementById("createProjectorButton").addEventListener("click", () => createSimpleDevice("projector"));
 document.getElementById("createMotionSensorButton").addEventListener("click", () => createSimpleDevice("motionSensor"));

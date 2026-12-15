@@ -58,6 +58,9 @@ if (builder.Environment.IsDevelopment())
 // Shared domain state and application services
 builder.Services.AddSingleton<DeviceRegistry>();
 builder.Services.AddSingleton<DevicePoller>();
+builder.Services.AddSingleton<CamillaEqualizerService>();
+builder.Services.AddSingleton<Action<string, EqProfile>>(sp =>
+    sp.GetRequiredService<CamillaEqualizerService>().Apply);
 builder.Services.AddSingleton<CommandDispatcher>();
 builder.Services.AddSingleton(sp => new LightingAutomation(sp.GetRequiredService<DeviceRegistry>()));
 builder.Services.AddSingleton<DeviceStateNotifier>();
@@ -83,6 +86,9 @@ using (IServiceScope scope = app.Services.CreateScope())
     AppDbContext db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     db.Database.Migrate();
 }
+
+CamillaEqualizerService equalizerService = app.Services.GetRequiredService<CamillaEqualizerService>();
+equalizerService.Discover(app.Services.GetRequiredService<DeviceRegistry>());
 
 IPlaybackController playbackController = app.Services.GetRequiredService<IPlaybackController>();
 AudioPlayback audioPlayback = new(playbackController);

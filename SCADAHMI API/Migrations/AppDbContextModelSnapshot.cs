@@ -58,6 +58,41 @@ namespace SCADAHMI_API.Migrations
                     b.ToTable("ApiEvents");
                 });
 
+            modelBuilder.Entity("SCADAHMI_API.Data.AudioOutputChannelProfile", b =>
+                {
+                    b.Property<string>("Uid")
+                        .HasMaxLength(768)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CoreAudioUid")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ChannelIndex")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("OutputChannels")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ProfileJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActiveOutput")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Uid");
+
+                    b.ToTable("AudioOutputChannelProfiles");
+                });
+
             modelBuilder.Entity("SCADAHMI_API.Data.CommandEvent", b =>
                 {
                     b.Property<long>("Id")
