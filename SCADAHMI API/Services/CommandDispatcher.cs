@@ -32,6 +32,8 @@ public sealed class CommandDispatcher(DeviceRegistry registry)
             SetSpeakerMaxVolume(maxVolume),
         SetSpeakerVolumeRequest volume =>
             SetSpeakerVolume(volume),
+        RebalanceSpeakersRequest rebalance =>
+            RebalanceSpeakers(rebalance),
         SetProjectorPowerRequest projectorPower =>
             SetProjectorPower(projectorPower),
         SetProjectorBrightnessRequest projectorBrightness =>
@@ -282,6 +284,27 @@ public sealed class CommandDispatcher(DeviceRegistry registry)
             StereoSpeakerManager.SetVolume(speakers, registry);
 
             return new ApiResponse(requestId, true);
+        }
+        catch (Exception ex)
+        {
+            return new ApiResponse(requestId, false, Error: ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Dispatches the RebalanceSpeakersCommand for the seats that are taken.
+    /// </summary>
+    /// <param name="request"></param>
+    /// <returns>An API response concerning the success or failure of the command dispatch.</returns>
+    private ApiResponse RebalanceSpeakers(RebalanceSpeakersRequest request)
+    {
+        string requestId = Normalize(request.RequestId);
+
+        try
+        {
+            return StereoSpeakerManager.RebalanceToTakenSeats(registry)
+                ? new ApiResponse(requestId, true)
+                : new ApiResponse(requestId, false, Error: "There are no speakers or no seat is taken.");
         }
         catch (Exception ex)
         {

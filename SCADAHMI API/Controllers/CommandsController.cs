@@ -49,6 +49,10 @@ public class CommandsController(
     public IActionResult SetSpeakerVolume(SetSpeakerVolumeRequest request)
         => StandardDispatch(request);
 
+    [HttpPost("rebalance-speakers")]
+    public IActionResult RebalanceSpeakers(RebalanceSpeakersRequest request)
+        => StandardDispatch(request);
+
     [HttpPost("set-projector-power")]
     public IActionResult SetProjectorPower(SetProjectorPowerRequest request)
         => StandardDispatch(request);
