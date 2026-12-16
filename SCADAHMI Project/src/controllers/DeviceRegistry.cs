@@ -12,17 +12,17 @@ public class DeviceRegistry
     /// <summary>
     /// The global DeviceRegistry singleton.
     /// </summary>
-    public static DeviceRegistry Instance { get; } = new();
+    public static DeviceRegistry Instance { get; } = new(StateRevision.Shared);
 
-    /// <summary>
-    /// The container for all devices.
-    /// </summary>
     private readonly ConcurrentDictionary<Guid, Device> devices = new();
+    private readonly StateRevision revision;
 
-    /// <summary>
-    /// The version of the DeviceRegistry.
-    /// </summary>
-    private int version;
+    public DeviceRegistry() : this(new StateRevision()) { }
+
+    public DeviceRegistry(StateRevision revision)
+    {
+        this.revision = revision;
+    }
 
     /// <summary>
     /// Raised whenever the registry revision advances. Any mutation that
@@ -34,15 +34,17 @@ public class DeviceRegistry
     /// <summary>
     /// Monotonic revision of the registry; clients use it to detect changes.
     /// </summary>
-    public int Version => Volatile.Read(ref version);
+    public int Version => revision.Current;
 
     /// <summary>
     /// Bumps the revision after a device or its state has changed.
     /// </summary>
-    public void MarkChanged()
+    /// <returns>The new shared revision.</returns>
+    public int MarkChanged()
     {
-        int next = Interlocked.Increment(ref version);
+        int next = revision.Next();
         Changed?.Invoke(this, next);
+        return next;
     }
     
     /// <summary>

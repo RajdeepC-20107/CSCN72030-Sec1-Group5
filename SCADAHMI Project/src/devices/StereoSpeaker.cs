@@ -6,34 +6,46 @@ namespace SCADAHMI_Project;
 /// </summary>
 public sealed class StereoSpeaker : DataFileDevice
 {
-    /// <summary>
-    /// The speaker groups in the theatre. Each group has its own data file.
-    /// </summary>
-    public enum SpeakerPosition
+    /// <summary>Creates a speaker with the front left placement.</summary>
+    public StereoSpeaker() : this(SpeakerPlacements.FrontLeft)
     {
-        FrontLeft,
-        Center,
-        Surround,
-        Rear
+    }
+
+    /// <summary>Creates a speaker at a standard placement.</summary>
+    /// <param name="placement">Where the speaker is and where it is aimed.</param>
+    /// <param name="dataFilePath">
+    /// The data file to read. Defaults to the bundled file for the placement.
+    /// </param>
+    public StereoSpeaker(SpeakerPlacement placement, string? dataFilePath = null)
+        : this(placement.Position, placement.Focus, dataFilePath ?? DataFilePaths.StereoSpeaker(placement))
+    {
     }
 
     /// <summary>Parameterized constructor for a StereoSpeaker object.</summary>
-    /// <param name="position">The speaker group this speaker belongs to.</param>
+    /// <param name="position">Where the speaker is in the theatre.</param>
+    /// <param name="focusPosition">The point the speaker's volume is focused on.</param>
     /// <param name="dataFilePath">
-    /// The data file to read. Defaults to the bundled file for the position.
+    /// The data file to read. Defaults to the front left bundled file.
     /// </param>
-    public StereoSpeaker(SpeakerPosition position = SpeakerPosition.FrontLeft, string? dataFilePath = null)
-        : base(dataFilePath ?? DataFilePaths.StereoSpeaker(position))
+    public StereoSpeaker(Position3D position, Position3D focusPosition, string? dataFilePath = null)
+        : base(dataFilePath ?? DataFilePaths.StereoSpeaker(SpeakerPlacements.FrontLeft))
     {
         Position = position;
+        FocusPosition = focusPosition;
     }
 
     public override string Name { get; set; } = nameof(StereoSpeaker);
 
     /// <summary>
-    /// The speaker group this speaker belongs to.
+    /// Where the speaker is in the theatre.
     /// </summary>
-    public SpeakerPosition Position { get; }
+    public Position3D Position { get; }
+
+    /// <summary>
+    /// The point the speaker's volume is focused on, for example the middle
+    /// of the seats that are taken.
+    /// </summary>
+    public Position3D FocusPosition { get; set; }
 
     /// <summary>
     /// Output volume in percent. Held between 0 and <see cref="MaxVolume"/>.

@@ -668,15 +668,24 @@ There is one envelope for every POST, so you never need to go digging through th
 
 | Endpoint | `payload` |
 |---|---|
-| `POST /api/devices/create` | `{ "$type": "helloDevice", "message": "..." }` or `{ "$type": "lights", "minimumBrightness": 10, "maximumBrightness": 100, "red": 255, "green": 255, "blue": 255 }`, `{ "$type": "stereoSpeaker", "position": "Center", "maxVolume": 80 }`, `{ "$type": "projector" }`, `{ "$type": "airConditioner", "targetTemperature": 21 }`, `{ "$type": "motionSensor" }` |
+| `POST /api/devices/create` | `{ "$type": "helloDevice", "message": "..." }` or `{ "$type": "lights", "minimumBrightness": 10, "maximumBrightness": 100, "red": 255, "green": 255, "blue": 255 }`, `{ "$type": "stereoSpeaker", "layout": "Center", "position": { "x": 1.5, "y": -5, "z": 1.5 }, "focusPosition": { "x": 1.5, "y": 0, "z": 0 }, "maxVolume": 80 }`, `{ "$type": "projector" }`, `{ "$type": "airConditioner", "targetTemperature": 21 }`, `{ "$type": "motionSensor", "seatCount": 4 }` |
 | `POST /api/devices/remove` | `{ "$type": "lights", "guid": "..." }` — use the removed device's own discriminator |
+| `GET /api/motionsenseable` | no body — returns the registered non-device motion-senseable objects |
+| `POST /api/motionsenseable/create` | `{ "$type": "seat", "position": { "x": 0, "y": 0, "z": 0 } }` or `{ "$type": "entranceDoor", "opened": false }` |
+| `POST /api/motionsenseable/remove` | `{ "$type": "seat", "guid": "..." }` or `{ "$type": "entranceDoor", "guid": "..." }` |
 | `POST /api/commands/set-message` | `{ "messages": { "<guid>": "new text" } }` |
 | `POST /api/commands/set-lights-rgb` | `{ "lights": ["<guid>"], "green": 10 }` — only the channels you supply change |
+| `POST /api/commands/set-seat-occupied` | `{ "seats": { "<guid>": true } }` — sets whether the given seats are occupied |
+| `POST /api/commands/set-door-open` | `{ "doors": { "<guid>": true } }` — sets whether the given entrance doors are open |
 | `POST /api/commands/print-messages` | omit `payload` entirely |
 
 There are copy-pasteable samples for all of these in `SCADAHMI API.http`.
 
 The camelCase property names are just `System.Text.Json` doing its job on the PascalCase C# records, so `minimumBrightness` binds to `MinimumBrightness`. The exception is the discriminator: `$type` is a literal property name and its values (`"helloDevice"`, `"lights"`) are hard-coded strings, so those must be typed exactly. A capital `"Lights"` will not work even though a capital `Red` would bind fine. Anything left out or sent as `null` falls back to the device default on creation, and for RGB it means "leave this channel alone".
+
+Motion-senseable objects are not devices. Seats and entrance doors are managed through `/api/motionsenseable/*` and keep their own `$type` discriminator (`"seat"`, `"entranceDoor"`). Their state changes (create/remove/occupied/open) raise the same state-change notification used by devices.
+
+For client compatibility (including the separate Android frontend), the existing SignalR method name remains `devicesChanged` and `GET /api/devices?since=` remains available. The snapshot payload is now additive: it includes `version`, `devices`, and `motionSenseables` (seat/door objects with GUID/state/position). Clients that only read `devices` can keep working if they ignore unknown JSON fields; the Android client should be updated to read `motionSenseables` when ready. Motion-sensor seat occupancy is still reported on the motion-sensor device as `occupiedSeats` (seat numbers), not as bitmasks.
 
 Here is the helper the web client uses. Copy it and each button only has to supply its payload:
 

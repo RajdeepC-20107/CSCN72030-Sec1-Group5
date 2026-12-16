@@ -45,18 +45,49 @@ public static class CommandBus
             messageBus.Enqueue((command, commandArgs));
             (TCommand, TCommandArgs) poppedCommand = ((TCommand, TCommandArgs))messageBus.Dequeue();
             bool versionChange = poppedCommand.Item1.Execute(registry, poppedCommand.Item2);
+            int version = versionChange ? registry.MarkChanged() : registry.Version;
 
-            if(versionChange)
-            {
-                registry.MarkChanged();
-            }
             CommandExecuted?.Invoke(
                 null,
                 new CommandExecutedEventArgs(
                     poppedCommand.Item1, 
                     poppedCommand.Item2, 
                     registry, 
-                    registry.Version,
+                    version,
+                    versionChange
+                )
+            );
+        }
+    }
+
+    /// <summary>
+    /// Publishes a command that acts on motion-senseable objects.
+    /// </summary>
+    public static void Publish<TCommand, TCommandArgs>(
+        TCommand command,
+        TCommandArgs commandArgs,
+        MotionSenseableRegistry registry,
+        DeviceRegistry? deviceRegistry = null
+    )
+        where TCommandArgs : CommandArgs
+        where TCommand : IMotionSenseableCommand<TCommandArgs>
+    {
+        deviceRegistry ??= DeviceRegistry.Instance;
+
+        lock (DeviceGate.Gate)
+        {
+            messageBus.Enqueue((command, commandArgs));
+            (TCommand, TCommandArgs) poppedCommand = ((TCommand, TCommandArgs))messageBus.Dequeue();
+            bool versionChange = poppedCommand.Item1.Execute(registry, poppedCommand.Item2);
+            int version = versionChange ? registry.MarkChanged() : registry.Version;
+
+            CommandExecuted?.Invoke(
+                null,
+                new CommandExecutedEventArgs(
+                    poppedCommand.Item1,
+                    poppedCommand.Item2,
+                    deviceRegistry,
+                    version,
                     versionChange
                 )
             );

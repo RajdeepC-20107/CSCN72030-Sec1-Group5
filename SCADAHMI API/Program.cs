@@ -57,9 +57,10 @@ if (builder.Environment.IsDevelopment())
 
 // Shared domain state and application services
 builder.Services.AddSingleton<DeviceRegistry>();
+builder.Services.AddSingleton(MotionSenseableRegistry.Instance);
 builder.Services.AddSingleton<DevicePoller>();
 builder.Services.AddSingleton<CommandDispatcher>();
-builder.Services.AddSingleton(sp => new LightingAutomation(sp.GetRequiredService<DeviceRegistry>()));
+builder.Services.AddSingleton(ShowState.Instance);
 builder.Services.AddSingleton<DeviceStateNotifier>();
 
 // Event logging
@@ -107,15 +108,21 @@ app.MapHub<ScadaHub>("/hub");
 // whether it came from a command, a manager, or a subscribe/unsubscribe.
 DeviceStateNotifier notifier = app.Services.GetRequiredService<DeviceStateNotifier>();
 DeviceRegistry deviceRegistry = app.Services.GetRequiredService<DeviceRegistry>();
-deviceRegistry.Changed += (_, version) => _ = notifier.PublishAsync(deviceRegistry, version);
+MotionSenseableRegistry motionSenseableRegistry = app.Services.GetRequiredService<MotionSenseableRegistry>();
+
+void PublishState(int version) =>
+    _ = notifier.PublishAsync(deviceRegistry, motionSenseableRegistry, version);
+
+deviceRegistry.Changed += (_, version) => PublishState(version);
+motionSenseableRegistry.Changed += (_, version) => PublishState(version);
 
 // Data-file devices are polled at a fixed interval owned by the domain.
 // Polling is an internal process, not a command: it does not go through the
 // CommandBus and is never written to the command log.
 DevicePoller devicePoller = app.Services.GetRequiredService<DevicePoller>();
-// The automatic lights look at the seat sensor after every poll.
-LightingAutomation lightingAutomation = app.Services.GetRequiredService<LightingAutomation>();
-devicePoller.Polled += (_, _) => lightingAutomation.Observe();
+// The lights follow the show: they dim when it starts and come back when it ends.
+// Motion sensors raise them while it plays, through MotionSensorManager.
+LightsManager.FollowShow(app.Services.GetRequiredService<ShowState>(), deviceRegistry);
 devicePoller.Start();
 app.Logger.LogInformation(
     "Polling data-file devices every {IntervalSeconds} s.",

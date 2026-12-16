@@ -18,6 +18,8 @@ namespace SCADAHMI_API.Controllers;
 [ApiController]
 public class DevicesController(
     DeviceRegistry registry,
+    MotionSenseableRegistry motionSenseableRegistry,
+    DeviceStateNotifier notifier,
     EventLogService eventLog
 ) : ControllerBase
 {
@@ -48,9 +50,14 @@ public class DevicesController(
                     lights.Red, lights.Green, lights.Blue
                 ), registry
             ),
-            CreateStereoSpeakerPayload speaker => TryParsePosition(speaker.Position, out StereoSpeaker.SpeakerPosition position)
+            CreateStereoSpeakerPayload speaker => TryGetPlacement(speaker.Layout, out SpeakerPlacement placement)
                 ? StereoSpeakerManager.CreateDevice(
-                    new CreateStereoSpeakerArgs(position, speaker.MaxVolume), registry
+                    new CreateStereoSpeakerArgs(
+                        speaker.Position ?? placement.Position,
+                        speaker.FocusPosition ?? placement.Focus,
+                        speaker.MaxVolume,
+                        DataFilePaths.StereoSpeaker(placement)
+                    ), registry
                 )
                 : null,
             CreateProjectorPayload => ProjectorManager.CreateDevice(
@@ -59,8 +66,8 @@ public class DevicesController(
             CreateAirConditionerPayload ac => AirConditionerManager.CreateDevice(
                 new CreateAirConditionerArgs(ac.TargetTemperature), registry
             ),
-            CreateMotionSensorPayload => MotionSensorManager.CreateDevice(
-                new CreateMotionSensorArgs(), registry
+            CreateMotionSensorPayload motion => MotionSensorManager.CreateDevice(
+                new CreateMotionSensorArgs(motion.DataFilePath, motion.SeatCount), registry
             ),
             _ => null
         };
@@ -154,29 +161,27 @@ public class DevicesController(
     {
         // A client that has never fetched a snapshot (since == 0) always
         // gets the full state; otherwise 304 means "nothing changed".
-        if (since > 0 && since >= registry.Version) 
+        if (since > 0 && since >= notifier.Version)
         {
             return StatusCode(StatusCodes.Status304NotModified);
         }
 
-        return Ok(DeviceSnapshotFactory.Create(registry, registry.Version));
+        return Ok(DeviceSnapshotFactory.Create(registry, motionSenseableRegistry, notifier.Version));
     }
 
     /// <summary>
-    /// Parses a speaker position by name ("FrontLeft", "Center", ...).
-    /// A missing position defaults to FrontLeft; numbers are rejected.
+    /// Finds a speaker layout by name ("FrontLeft", "Center", ...).
+    /// A missing layout defaults to FrontLeft; numbers and unknown names are rejected.
     /// </summary>
-    private static bool TryParsePosition(string? text, out StereoSpeaker.SpeakerPosition position)
+    private static bool TryGetPlacement(string? text, out SpeakerPlacement placement)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
-            position = StereoSpeaker.SpeakerPosition.FrontLeft;
+            placement = SpeakerPlacements.FrontLeft;
             return true;
         }
 
-        return Enum.TryParse(text.Trim(), ignoreCase: true, out position)
-            && Enum.IsDefined(position)
-            && !char.IsAsciiDigit(text.Trim()[0]);
+        return SpeakerPlacements.TryGetByName(text, out placement);
     }
     
     /// Logs the request/response pair, then returns the response with the given status.
@@ -187,7 +192,7 @@ public class DevicesController(
     /// <returns></returns>
     private IActionResult Respond(ApiRequest request, ApiResponse response, int statusCode)
     {
-        eventLog.EnqueueRequest(request, response, statusCode, registry.Version);
+        eventLog.EnqueueRequest(request, response, statusCode, notifier.Version);
         return StatusCode(statusCode, response);
     }
 }
