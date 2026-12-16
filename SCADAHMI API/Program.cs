@@ -122,6 +122,21 @@ motionSenseableRegistry.Changed += (_, version) => PublishState(version);
 DevicePoller devicePoller = app.Services.GetRequiredService<DevicePoller>();
 ShowState showState = app.Services.GetRequiredService<ShowState>();
 
+// Safety rule: if 50%+ of data-file devices are unhealthy, stop the show.
+// Evaluate after each poll (status updates) and also when show starts, so an
+// already-unhealthy room doesn't keep playing until a later poll transition.
+void EvaluateDeviceHealth()
+{
+    if (DeviceHealthMonitor.StopShowIfMajorityUnhealthy(deviceRegistry, showState))
+    {
+        // Show state is not part of the device snapshot; force a snapshot publish so
+        // connected clients refresh and observe the auto-stop promptly.
+        deviceRegistry.MarkChanged();
+    }
+}
+devicePoller.Polled += (_, _) => EvaluateDeviceHealth();
+showState.Started += (_, _) => EvaluateDeviceHealth();
+
 // The lights follow the show: they dim when it starts and come back when it ends.
 // Motion sensors raise them while it plays, through MotionSensorManager.
 LightsManager.FollowShow(showState, deviceRegistry);
@@ -152,14 +167,19 @@ CommandBus.CommandExecuted += (_, e) =>
     }
 };
 
-/**
- * !!!! Device poller start is here, comment out to disable !!!!
- */
-// devicePoller.Start();
-// app.Logger.LogInformation(
-//     "Polling data-file devices every {IntervalSeconds} s.",
-//     DevicePoller.DefaultInterval.TotalSeconds
-// );
+bool pollDataFileDevices = app.Configuration.GetValue("Polling:DataFileDevices:Enabled", true);
+if (pollDataFileDevices)
+{
+    devicePoller.Start();
+    app.Logger.LogInformation(
+        "Polling data-file devices every {IntervalSeconds} s.",
+        DevicePoller.DefaultInterval.TotalSeconds
+    );
+}
+else
+{
+    app.Logger.LogInformation("Data-file device polling is disabled by configuration.");
+}
 
 // Every command the bus runs is logged, including ones that changed nothing.
 // The device poll is not a command and never reaches this subscription.

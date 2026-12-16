@@ -860,4 +860,17 @@ public sealed class LightsManagerTests
         Assert.IsTrue(isDimmedAtLowerLevel);
         Assert.IsFalse(isDimmedAtFullLevel);
     }
+
+    [TestMethod]
+    public void MaxBrightnessClampsCurrentAndTargetBrightness()
+    {
+        DeviceRegistry registry = new();
+        Lights lights = LightsManager.CreateDevice(new CreateLightsArgs(0, 90, null, null, null,
+            DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(3))), registry)!;
+
+        Assert.AreEqual((ushort)90, lights.MaximumBrightness);
+        Assert.AreEqual(90, lights.TargetBrightness);
+        Assert.AreEqual(90, lights.Brightness);
+    }
 }
+

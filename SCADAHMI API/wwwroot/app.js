@@ -981,6 +981,8 @@
     if (state.selectedDeviceGuid && !findDevice(state.selectedDeviceGuid)) state.selectedDeviceGuid = null;
     if (state.selectedMotion && !selectedMotion()) state.selectedMotion = null;
     renderAll();
+    // Show can be auto-stopped by device health rule; refresh show status on snapshot changes.
+    loadShow().catch(() => {});
   }
 
   async function loadSnapshot() {
