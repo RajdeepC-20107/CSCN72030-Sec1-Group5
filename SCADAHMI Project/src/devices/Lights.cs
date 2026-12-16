@@ -73,6 +73,8 @@ public class Lights : DataFileDevice
             if(MaximumBrightness < field) {
                 MaximumBrightness = field;
             }
+            Brightness = Math.Clamp(Brightness, MinimumBrightness, MaximumBrightness);
+            TargetBrightness = Math.Clamp(TargetBrightness, MinimumBrightness, MaximumBrightness);
         }
     } = 10;
 
@@ -86,6 +88,8 @@ public class Lights : DataFileDevice
             if(MinimumBrightness > field) {
                 MinimumBrightness = field;
             }
+            Brightness = Math.Clamp(Brightness, MinimumBrightness, MaximumBrightness);
+            TargetBrightness = Math.Clamp(TargetBrightness, MinimumBrightness, MaximumBrightness);
         } 
     } = 100;
 

@@ -12,79 +12,28 @@ public sealed class MotionSensorTests
     /// A new sensor should cover the default number of seats, in a row.
     /// </summary>
     [TestMethod]
-    public void NewSensorCoversTheDefaultSeatsInARow()
+    public void NewSensorObservesNoObjectsByDefault()
     {
-        // Arrange
-        int expectedSeatCount = MotionSensor.DEFAULT_SEAT_COUNT;
-        Position3D expectedSecondPosition = new(MotionSensor.SEAT_SPACING, 0, 0);
-
         // Act
         MotionSensor sensor = new(DataFileTestHelper.NewPath());
 
         // Assert
-        Assert.HasCount(expectedSeatCount, sensor.Seats);
-        Assert.AreEqual(expectedSecondPosition, sensor.Seats[1].Position);
-    }
-
-    /// <summary>
-    /// A sensor created with a seat count should cover that many seats.
-    /// </summary>
-    [TestMethod]
-    public void SeatCountDecidesHowManySeatsAreCovered()
-    {
-        // Arrange
-        int expectedSeatCount = 7;
-
-        // Act
-        MotionSensor sensor = new(DataFileTestHelper.NewPath(), expectedSeatCount);
-
-        // Assert
-        Assert.HasCount(expectedSeatCount, sensor.Seats);
-        Assert.HasCount(expectedSeatCount, sensor.Observed);
-    }
-
-    /// <summary>
-    /// A seat count below zero should be refused.
-    /// </summary>
-    [TestMethod]
-    public void NegativeSeatCountIsRefused()
-    {
-        // Arrange
-        int negativeSeatCount = -1;
-
-        // Act
-        void Create() => _ = new MotionSensor(DataFileTestHelper.NewPath(), negativeSeatCount);
-
-        // Assert
-        Assert.Throws<ArgumentOutOfRangeException>(Create);
-    }
-
-    /// <summary>
-    /// A seat count above what a data file value can describe should be refused.
-    /// </summary>
-    [TestMethod]
-    public void TooManySeatsAreRefused()
-    {
-        // Arrange
-        int tooManySeats = 63;
-
-        // Act
-        void Create() => _ = new MotionSensor(DataFileTestHelper.NewPath(), tooManySeats);
-
-        // Assert
-        Assert.Throws<ArgumentOutOfRangeException>(Create);
+        Assert.IsEmpty(sensor.Observed);
+        Assert.IsEmpty(sensor.Seats);
     }
 
     /// <summary>
     /// Bits above the seats the sensor covers should be ignored.
     /// </summary>
     [TestMethod]
-    public void BitsAboveTheCoveredSeatsAreIgnored()
+    public void BitsAboveObservedSeatsAreIgnored()
     {
-        // Arrange: 19 is binary 10011, so seats 1, 2 and 5, but only two are covered.
+        // Arrange: 19 is binary 10011, so bits 1,2,5 set; only two observed seats.
         int[] expectedSeats = [1, 2];
         string path = DataFileTestHelper.WriteFile("2026-11-16T19:00:00,19,seats,Ok");
-        MotionSensor sensor = new(path, 2);
+        MotionSensor sensor = new(path);
+        sensor.Observe(new Seat(new Position3D(0,0,0)));
+        sensor.Observe(new Seat(new Position3D(1,0,0)));
 
         // Act
         sensor.Read();
@@ -107,6 +56,10 @@ public sealed class MotionSensorTests
             "2026-11-16T19:00:00,3,seats,Ok",
             "2026-11-16T19:00:01,2,seats,Ok");
         MotionSensor sensor = new(path);
+        sensor.Observe(new Seat(new Position3D(0,0,0)));
+        sensor.Observe(new Seat(new Position3D(1,0,0)));
+        sensor.Observe(new Seat(new Position3D(2,0,0)));
+        sensor.Observe(new Seat(new Position3D(3,0,0)));
 
         // Act
         sensor.Read();
@@ -131,6 +84,7 @@ public sealed class MotionSensorTests
             "2026-11-16T19:00:00,1,seats,Ok",
             "2026-11-16T19:00:01,6,seats,Fault");
         MotionSensor sensor = new(path);
+        sensor.Observe(new Seat(new Position3D(0,0,0)));
 
         // Act
         sensor.Read();
@@ -153,6 +107,8 @@ public sealed class MotionSensorTests
             "2026-11-16T19:00:00,3,seats,Ok",
             "2026-11-16T19:00:01,-1,seats,Ok");
         MotionSensor sensor = new(path);
+        sensor.Observe(new Seat(new Position3D(0,0,0)));
+        sensor.Observe(new Seat(new Position3D(1,0,0)));
 
         // Act
         sensor.Read();
@@ -176,6 +132,8 @@ public sealed class MotionSensorTests
             "2026-11-16T19:00:00,1,seats,Ok",
             "2026-11-16T19:00:01,3,seats,Ok");
         MotionSensor sensor = new(path);
+        sensor.Observe(new Seat(new Position3D(0,0,0)));
+        sensor.Observe(new Seat(new Position3D(1,0,0)));
         int raisedCount = 0;
         sensor.Sensed += (_, _) => raisedCount++;
 
@@ -199,7 +157,10 @@ public sealed class MotionSensorTests
         // Arrange
         string path = DataFileTestHelper.WriteFile("2026-11-16T19:00:00,4,seats,Ok");
         MotionSensor sensor = new(path);
-        Seat expectedSeat = sensor.Seats[2];
+        sensor.Observe(new Seat(new Position3D(0,0,0)));
+        sensor.Observe(new Seat(new Position3D(1,0,0)));
+        Seat expectedSeat = new(new Position3D(2,0,0));
+        sensor.Observe(expectedSeat);
         IMotionSenseable? actualSenseable = null;
         sensor.Sensed += (_, senseable) => actualSenseable = senseable;
 
@@ -222,6 +183,7 @@ public sealed class MotionSensorTests
             "2026-11-16T19:00:00,0,seats,Ok",
             "2026-11-16T19:00:01,0,seats,Ok");
         MotionSensor sensor = new(path);
+        sensor.Observe(new Seat(new Position3D(0,0,0)));
         int raisedCount = 0;
         sensor.Sensed += (_, _) => raisedCount++;
 

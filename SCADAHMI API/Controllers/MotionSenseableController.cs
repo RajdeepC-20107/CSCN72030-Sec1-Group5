@@ -16,6 +16,7 @@ namespace SCADAHMI_API.Controllers;
 [ApiController]
 public class MotionSenseableController(
     MotionSenseableRegistry registry,
+    DeviceRegistry deviceRegistry,
     DeviceStateNotifier notifier,
     EventLogService eventLog
 ) : ControllerBase
@@ -47,7 +48,6 @@ public class MotionSenseableController(
                 Error: "Unsupported or invalid motion-senseable payload."),
                 StatusCodes.Status400BadRequest);
         }
-
 
         return Respond(request, new ApiResponse(
             requestId,
@@ -98,11 +98,62 @@ public class MotionSenseableController(
                 StatusCodes.Status404NotFound);
         }
 
-
         return Respond(request, new ApiResponse(
             requestId,
             true),
             StatusCodes.Status200OK);
+    }
+
+    /// <summary>
+    /// Assign a motion-senseable object to a motion sensor.
+    /// </summary>
+    [HttpPost("observe")]
+    public IActionResult Observe(ObserveMotionSenseableRequest request)
+    {
+        string requestId = string.IsNullOrWhiteSpace(request.RequestId)
+            ? Guid.NewGuid().ToString()
+            : request.RequestId;
+
+        MotionSensor? sensor = deviceRegistry.GetDeviceOfType<MotionSensor>(request.SensorGuid);
+        if (sensor is null)
+        {
+            return Respond(request, new ApiResponse(requestId, false, Error: $"No motion sensor with GUID '{request.SensorGuid}' is registered."), StatusCodes.Status404NotFound);
+        }
+
+        bool ok = MotionSensorManager.ObserveSenseable(sensor, request.SenseableGuid, deviceRegistry, registry);
+        if (!ok)
+        {
+            return Respond(request, new ApiResponse(requestId, false, Error: "Could not observe the requested object (missing object or already observed)."), StatusCodes.Status400BadRequest);
+        }
+
+        deviceRegistry.MarkChanged(); // sensor observed set changed; publish snapshot
+        return Respond(request, new ApiResponse(requestId, true), StatusCodes.Status200OK);
+    }
+
+    /// <summary>
+    /// Remove a motion-senseable object assignment from a motion sensor.
+    /// </summary>
+    [HttpPost("stop-observing")]
+    public IActionResult StopObserving(StopObservingMotionSenseableRequest request)
+    {
+        string requestId = string.IsNullOrWhiteSpace(request.RequestId)
+            ? Guid.NewGuid().ToString()
+            : request.RequestId;
+
+        MotionSensor? sensor = deviceRegistry.GetDeviceOfType<MotionSensor>(request.SensorGuid);
+        if (sensor is null)
+        {
+            return Respond(request, new ApiResponse(requestId, false, Error: $"No motion sensor with GUID '{request.SensorGuid}' is registered."), StatusCodes.Status404NotFound);
+        }
+
+        bool ok = MotionSensorManager.StopObservingSenseable(sensor, request.SenseableGuid, deviceRegistry);
+        if (!ok)
+        {
+            return Respond(request, new ApiResponse(requestId, false, Error: "Could not stop observing the requested object."), StatusCodes.Status400BadRequest);
+        }
+
+        deviceRegistry.MarkChanged();
+        return Respond(request, new ApiResponse(requestId, true), StatusCodes.Status200OK);
     }
 
     /// <summary>

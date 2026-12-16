@@ -20,14 +20,27 @@ public sealed class LightsManagerTests
 
     /// <summary>
     /// A seat sensor that reports the given occupancy masks one poll at a time.
+    /// It observes one registry seat per bit used by the masks.
     /// </summary>
-    private static MotionSensor NewSensor(DeviceRegistry registry, ShowState show, params int[] masks) =>
-        MotionSensorManager.CreateDevice(
+    private static MotionSensor NewSensor(DeviceRegistry registry, ShowState show, params int[] masks)
+    {
+        MotionSenseableRegistry senseables = new();
+        MotionSensor sensor = MotionSensorManager.CreateDevice(
             new CreateMotionSensorArgs(DataFileTestHelper.WriteFile(
                 masks.Select((mask, i) => $"2026-11-16T19:00:{i:00},{mask},seats,Ok").ToArray())),
             registry,
-            new MotionSenseableRegistry(),
+            senseables,
             show)!;
+
+        int seatCount = Math.Max(1, (int)Math.Ceiling(Math.Log2(masks.DefaultIfEmpty(0).Max() + 1)));
+        seatCount = Math.Max(seatCount, 4);
+        for (int i = 0; i < seatCount; i++)
+        {
+            Seat seat = SeatManager.CreateSeat(new CreateSeatArgs(new Position3D(i, 0, 0)), senseables)!;
+            sensor.Observe(seat);
+        }
+        return sensor;
+    }
 
     /// <summary>
     /// A show that the lights in the registry follow.
@@ -168,6 +181,117 @@ public sealed class LightsManagerTests
         // Assert
         Assert.IsTrue(started);
         Assert.IsTrue(show.Playing);
+    }
+
+    /// <summary>
+    /// An entrance door opening during a show should brighten lights and dim them after the timer.
+    /// </summary>
+    [TestMethod]
+    public async Task DoorOpenDuringShowBrightensThenDimsAfterTimer()
+    {
+        DeviceRegistry registry = new();
+        LightsManager.ResetDoorBrightenStateForTests(registry);
+        Lights lights = NewLights(registry);
+        LightsManager.SetBrightness([(lights, 40)], registry);
+        ShowState show = NewShow(registry);
+        show.Start();
+
+        bool brightened = LightsManager.BrightenForDoor(show, registry, TimeSpan.FromMilliseconds(30));
+
+        Assert.IsTrue(brightened);
+        Assert.AreEqual(LightsManager.MOTION_LEVEL, lights.TargetBrightness);
+        await Task.Delay(80);
+        Assert.AreEqual(LightsManager.DIM_LEVEL, lights.TargetBrightness);
+        Assert.AreEqual(40, lights.LevelBeforeShow);
+        LightsManager.ResetDoorBrightenStateForTests(registry);
+    }
+
+    /// <summary>
+    /// A door opening again before the timer ends should reset the timer.
+    /// </summary>
+    [TestMethod]
+    public async Task DoorOpenAgainResetsBrightenTimer()
+    {
+        DeviceRegistry registry = new();
+        LightsManager.ResetDoorBrightenStateForTests(registry);
+        Lights lights = NewLights(registry);
+        LightsManager.SetBrightness([(lights, 40)], registry);
+        ShowState show = NewShow(registry);
+        show.Start();
+
+        LightsManager.BrightenForDoor(show, registry, TimeSpan.FromMilliseconds(80));
+        await Task.Delay(40);
+        LightsManager.BrightenForDoor(show, registry, TimeSpan.FromMilliseconds(80));
+        await Task.Delay(50);
+
+        Assert.AreEqual(LightsManager.MOTION_LEVEL, lights.TargetBrightness); // original timer would have elapsed
+        await Task.Delay(50);
+        Assert.AreEqual(LightsManager.DIM_LEVEL, lights.TargetBrightness);
+        LightsManager.ResetDoorBrightenStateForTests(registry);
+    }
+
+    /// <summary>
+    /// If the show ends while door-brightened, lights stay bright until timer ends, then restore.
+    /// </summary>
+    [TestMethod]
+    public async Task ShowEndDuringDoorBrightenKeepsLightsBrightUntilTimerEnds()
+    {
+        DeviceRegistry registry = new();
+        LightsManager.ResetDoorBrightenStateForTests(registry);
+        Lights lights = NewLights(registry);
+        LightsManager.SetBrightness([(lights, 40)], registry);
+        ShowState show = NewShow(registry);
+        show.Start();
+        LightsManager.BrightenForDoor(show, registry, TimeSpan.FromMilliseconds(80));
+
+        show.End();
+
+        Assert.AreEqual(LightsManager.MOTION_LEVEL, lights.TargetBrightness);
+        Assert.IsFalse(show.Playing);
+        await Task.Delay(120);
+        Assert.AreEqual(40, lights.TargetBrightness);
+        Assert.IsNull(lights.LevelBeforeShow);
+        LightsManager.ResetDoorBrightenStateForTests(registry);
+    }
+
+    /// <summary>
+    /// Door open should not brighten when no show is playing.
+    /// </summary>
+    [TestMethod]
+    public void DoorOpenWhenShowNotPlayingDoesNothing()
+    {
+        DeviceRegistry registry = new();
+        LightsManager.ResetDoorBrightenStateForTests(registry);
+        Lights lights = NewLights(registry);
+        LightsManager.SetBrightness([(lights, 40)], registry);
+        ShowState show = NewShow(registry);
+
+        bool brightened = LightsManager.BrightenForDoor(show, registry, TimeSpan.FromMilliseconds(30));
+
+        Assert.IsFalse(brightened);
+        Assert.AreEqual(40, lights.TargetBrightness);
+        LightsManager.ResetDoorBrightenStateForTests(registry);
+    }
+
+    /// <summary>
+    /// Manual brightness change during door-brighten hold should not be overridden by timer.
+    /// </summary>
+    [TestMethod]
+    public async Task ManualChangeDuringDoorBrightenIsNotOverridden()
+    {
+        DeviceRegistry registry = new();
+        LightsManager.ResetDoorBrightenStateForTests(registry);
+        Lights lights = NewLights(registry);
+        LightsManager.SetBrightness([(lights, 40)], registry);
+        ShowState show = NewShow(registry);
+        show.Start();
+        LightsManager.BrightenForDoor(show, registry, TimeSpan.FromMilliseconds(30));
+        LightsManager.SetBrightness([(lights, 70)], registry); // manual/operator change
+
+        await Task.Delay(80);
+
+        Assert.AreEqual(70, lights.TargetBrightness);
+        LightsManager.ResetDoorBrightenStateForTests(registry);
     }
 
     // Rising on motion
@@ -736,4 +860,17 @@ public sealed class LightsManagerTests
         Assert.IsTrue(isDimmedAtLowerLevel);
         Assert.IsFalse(isDimmedAtFullLevel);
     }
+
+    [TestMethod]
+    public void MaxBrightnessClampsCurrentAndTargetBrightness()
+    {
+        DeviceRegistry registry = new();
+        Lights lights = LightsManager.CreateDevice(new CreateLightsArgs(0, 90, null, null, null,
+            DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(3))), registry)!;
+
+        Assert.AreEqual((ushort)90, lights.MaximumBrightness);
+        Assert.AreEqual(90, lights.TargetBrightness);
+        Assert.AreEqual(90, lights.Brightness);
+    }
 }
+

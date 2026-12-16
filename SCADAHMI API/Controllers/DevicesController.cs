@@ -67,7 +67,7 @@ public class DevicesController(
                 new CreateAirConditionerArgs(ac.TargetTemperature), registry
             ),
             CreateMotionSensorPayload motion => MotionSensorManager.CreateDevice(
-                new CreateMotionSensorArgs(motion.DataFilePath, motion.SeatCount), registry
+                new CreateMotionSensorArgs(motion.DataFilePath), registry, motionSenseableRegistry, HttpContext.RequestServices.GetRequiredService<ShowState>()
             ),
             _ => null
         };
