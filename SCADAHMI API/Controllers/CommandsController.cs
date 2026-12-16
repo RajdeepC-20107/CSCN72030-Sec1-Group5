@@ -11,13 +11,13 @@ namespace SCADAHMI_API.Controllers;
 /// The API controller for posting/publishing existing commands.
 /// </summary>
 /// <param name="dispatcher"></param>
-/// <param name="registry"></param>
+/// <param name="notifier"></param>
 /// <param name="eventLog"></param>
 [Route("api/[controller]")]
 [ApiController]
 public class CommandsController(
     CommandDispatcher dispatcher,
-    DeviceRegistry registry,
+    DeviceStateNotifier notifier,
     EventLogService eventLog
 ) : ControllerBase
 {
@@ -49,6 +49,10 @@ public class CommandsController(
     public IActionResult SetSpeakerVolume(SetSpeakerVolumeRequest request)
         => StandardDispatch(request);
 
+    [HttpPost("rebalance-speakers")]
+    public IActionResult RebalanceSpeakers(RebalanceSpeakersRequest request)
+        => StandardDispatch(request);
+
     [HttpPost("set-projector-power")]
     public IActionResult SetProjectorPower(SetProjectorPowerRequest request)
         => StandardDispatch(request);
@@ -59,6 +63,14 @@ public class CommandsController(
 
     [HttpPost("set-ac-target")]
     public IActionResult SetAirConditionerTarget(SetAirConditionerTargetRequest request)
+        => StandardDispatch(request);
+
+    [HttpPost("set-seat-occupied")]
+    public IActionResult SetSeatOccupied(SetSeatOccupiedRequest request)
+        => StandardDispatch(request);
+
+    [HttpPost("set-door-open")]
+    public IActionResult SetEntranceDoorOpen(SetEntranceDoorOpenRequest request)
         => StandardDispatch(request);
 
     /// <summary>
@@ -73,7 +85,7 @@ public class CommandsController(
             ? StatusCodes.Status200OK
             : StatusCodes.Status400BadRequest;
 
-        eventLog.EnqueueRequest(request, response, statusCode, registry.Version);
+        eventLog.EnqueueRequest(request, response, statusCode, notifier.Version);
 
         return response.Success ? Ok(response) : BadRequest(response);
     }

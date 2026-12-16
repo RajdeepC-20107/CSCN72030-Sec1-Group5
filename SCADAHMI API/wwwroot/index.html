@@ -3,268 +3,295 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SCADA HMI - Local Test Client</title>
-  <style>
-    :root {
-      color-scheme: light;
-      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-      background: #f4f6f8;
-      color: #1b2430;
-    }
-
-    body { margin: 0; padding: 1.5rem; }
-    h1 { margin: 0 0 .25rem; font-size: 1.5rem; }
-    h2 { margin: 0 0 .75rem; font-size: 1rem; text-transform: uppercase; letter-spacing: .06em; color: #56657a; }
-    p.subtitle { margin: 0 0 1.25rem; color: #56657a; }
-
-    main {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-      gap: 1rem;
-      max-width: 1100px;
-    }
-
-    .card {
-      background: #fff;
-      border: 1px solid #dbe1e8;
-      border-radius: 10px;
-      padding: 1rem 1.25rem;
-      box-shadow: 0 1px 2px rgba(16, 32, 48, .05);
-    }
-
-    .card.wide { grid-column: 1 / -1; }
-
-    .status { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
-    .badge {
-      display: inline-block; padding: .25rem .6rem; border-radius: 999px;
-      font-size: .8rem; font-weight: 600; background: #e2e8f0; color: #334155;
-    }
-    .badge.connected { background: #dcfce7; color: #166534; }
-    .badge.disconnected { background: #fee2e2; color: #991b1b; }
-    .badge.reconnecting { background: #fef3c7; color: #92400e; }
-
-    .version { font-variant-numeric: tabular-nums; font-weight: 700; }
-
-    label { display: block; font-size: .85rem; margin: .75rem 0 .3rem; color: #475569; }
-    input[type="text"], input[type="number"] {
-      width: 100%; box-sizing: border-box; padding: .5rem .65rem;
-      border: 1px solid #cbd5e1; border-radius: 6px; font: inherit;
-    }
-    .field-grid {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
-      gap: .5rem .75rem;
-    }
-    .field-grid label { margin: 0 0 .25rem; font-size: .75rem; }
-    button {
-      margin-top: .85rem; padding: .5rem .9rem; border: 0; border-radius: 6px;
-      background: #1d4ed8; color: #fff; font: inherit; font-weight: 600; cursor: pointer;
-    }
-    button:hover { background: #1e40af; }
-    button:disabled { opacity: .5; cursor: not-allowed; }
-    button.secondary { background: #475569; }
-    button.secondary:hover { background: #334155; }
-    button.danger { background: #b91c1c; }
-    button.danger:hover { background: #991b1b; }
-
-    .card.print-card {
-      background: linear-gradient(160deg, #f5f3ff, #ede9fe);
-      border-color: #ddd6fe;
-      text-align: center;
-    }
-    .print-card h2 { color: #5b21b6; }
-    .print-icon { font-size: 2.2rem; line-height: 1; margin: .25rem 0 .5rem; }
-    button.print {
-      display: block; width: 100%; margin-top: .75rem;
-      padding: 1.25rem 1rem; font-size: 1.1rem; letter-spacing: .02em;
-      background: #7c3aed; box-shadow: 0 4px 0 #5b21b6;
-    }
-    button.print:hover { background: #6d28d9; }
-    button.print:active { transform: translateY(3px); box-shadow: 0 1px 0 #5b21b6; }
-
-    ul.devices { list-style: none; padding: 0; margin: 0; }
-    ul.devices li {
-      display: flex; justify-content: space-between; gap: 1rem; align-items: center;
-      border-bottom: 1px solid #e8edf2; padding: .6rem 0;
-    }
-    ul.devices li:last-child { border-bottom: 0; }
-    .device-id { font-family: ui-monospace, monospace; font-size: .8rem; color: #64748b; }
-    .device-info { display: flex; flex-direction: column; min-width: 0; }
-    .device-name { font-size: .85rem; font-weight: 600; }
-    .device-name-line { display: flex; align-items: center; gap: .5rem; }
-    .rgb-swatch {
-      display: inline-block; flex: 0 0 auto; width: 1.1rem; height: 1.1rem;
-      border: 1px solid #94a3b8; border-radius: 3px;
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .5);
-    }
-    .device-props { font-size: .72rem; color: #64748b; margin-top: .15rem; }
-    ul.devices li.lights { align-items: flex-start; }
-    .device-controls { display: flex; align-items: center; justify-content: flex-end; gap: .4rem; flex: 1; flex-wrap: wrap; }
-    input.device-input {
-      flex: 1; min-width: 0; padding: .35rem .5rem; font: inherit; font-size: .85rem;
-      border: 1px solid #cbd5e1; border-radius: 5px;
-    }
-    input.rgb-input {
-      flex: 0 0 4.25rem; width: 4.25rem; min-width: 0;
-      padding: .35rem .4rem; font: inherit; font-size: .8rem;
-      border: 1px solid #cbd5e1; border-radius: 5px;
-    }
-    button.small { margin-top: 0; padding: .35rem .6rem; font-size: .78rem; }
-    .hint { margin: .6rem 0 0; font-size: .8rem; color: #64748b; }
-    select {
-      width: 100%; box-sizing: border-box; padding: .5rem .65rem;
-      border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; background: #fff;
-    }
-    .button-row { display: flex; flex-wrap: wrap; gap: .5rem; }
-    .button-row button { flex: 1 1 8rem; }
-    .device-status {
-      display: inline-block; padding: .05rem .45rem; border-radius: 999px;
-      font-size: .68rem; font-weight: 700; background: #e2e8f0; color: #334155;
-    }
-    .device-status.ok { background: #dcfce7; color: #166534; }
-    .device-status.fault { background: #fee2e2; color: #991b1b; }
-    .device-status.nopower, .device-status.disconnected { background: #fef3c7; color: #92400e; }
-    .device-reading { font-size: .72rem; color: #475569; margin-top: .15rem; font-variant-numeric: tabular-nums; }
-    .device-reading.fault { color: #991b1b; }
-    .empty { color: #94a3b8; font-style: italic; }
-
-    pre.log {
-      margin: 0; max-height: 180px; overflow: auto; background: #0f172a; color: #cbd5e1;
-      padding: .75rem; border-radius: 6px; font-size: .78rem; line-height: 1.5; white-space: pre-wrap;
-    }
-    code { background: #eef2f7; padding: .1rem .3rem; border-radius: 4px; }
-  </style>
+  <title>SCADA HMI - Admin Panel</title>
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <h1>SCADA HMI</h1>
-  <p class="subtitle">Local test client for the API. Connect, then use the forms to exercise the backend.</p>
-
-  <main>
-    <section class="card wide">
-      <h2>Connection</h2>
-      <div class="status">
-        <span id="connectionStatus" class="badge disconnected">Disconnected</span>
-        <span>Registry version: <span id="version" class="version">-</span></span>
-        <span>Last update: <span id="lastSource" class="empty">none</span></span>
-      </div>
-      <p style="margin:.75rem 0 0; font-size:.85rem; color:#56657a;">
-        The server pushes the current snapshot as soon as the SignalR connection opens.
-      </p>
-    </section>
-
-    <section class="card">
-      <h2>Create a HelloDevice</h2>
-      <label for="createMessage">Initial message</label>
-      <input id="createMessage" type="text" value="Hello from the HMI" autocomplete="off">
-      <button id="createButton">POST /api/devices/create</button>
-    </section>
-
-    <section class="card">
-      <h2>Create Lights</h2>
-      <div class="field-grid">
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">SC</div>
         <div>
-          <label for="createMinBrightness">Min brightness</label>
-          <input id="createMinBrightness" type="number" min="0" max="100" value="10">
-        </div>
-        <div>
-          <label for="createMaxBrightness">Max brightness</label>
-          <input id="createMaxBrightness" type="number" min="0" max="100" value="100">
-        </div>
-        <div>
-          <label for="createRed">Red</label>
-          <input id="createRed" type="number" min="0" max="255" value="255">
-        </div>
-        <div>
-          <label for="createGreen">Green</label>
-          <input id="createGreen" type="number" min="0" max="255" value="255">
-        </div>
-        <div>
-          <label for="createBlue">Blue</label>
-          <input id="createBlue" type="number" min="0" max="255" value="255">
+          <h1>SCADA HMI Admin</h1>
+          <p class="subtle">Monitor state, inspect logs, and run manual commands.</p>
         </div>
       </div>
-      <button id="createLightsButton">POST /api/devices/create</button>
-      <p class="hint">Leave a field empty to use the device default. Brightness comes from <code>lights.csv</code>.</p>
-    </section>
-
-    <section class="card">
-      <h2>Create a StereoSpeaker</h2>
-      <div class="field-grid">
-        <div>
-          <label for="createSpeakerPosition">Position</label>
-          <select id="createSpeakerPosition">
-            <option value="FrontLeft">Front left</option>
-            <option value="Center">Center</option>
-            <option value="Surround">Surround</option>
-            <option value="Rear">Rear</option>
-          </select>
+      <div class="topbar-right">
+        <div class="status-pills">
+          <span id="connBadge" class="pill pill-muted">Disconnected</span>
+          <span class="pill">Snapshot v<span id="snapshotVersion">-</span></span>
+          <span class="pill">Show: <strong id="showStateLabel">-</strong></span>
         </div>
-        <div>
-          <label for="createSpeakerMaxVolume">Max volume %</label>
-          <input id="createSpeakerMaxVolume" type="number" min="0" max="100" value="100">
+        <div class="topbar-actions">
+          <button id="refreshBtn" class="btn btn-secondary">Refresh</button>
+          <button id="showToggleBtn" class="btn">Start show</button>
         </div>
       </div>
-      <button id="createSpeakerButton">POST /api/devices/create</button>
-      <p class="hint">Each position reads its own data file. Volume never goes above the max.</p>
-    </section>
+    </header>
 
-    <section class="card">
-      <h2>Create an AirConditioner</h2>
-      <label for="createAcTarget">Target temperature &deg;C</label>
-      <input id="createAcTarget" type="number" min="0" max="40" step="0.5" value="21">
-      <button id="createAcButton">POST /api/devices/create</button>
-      <p class="hint">Room temperature comes from <code>ac.csv</code>. Leave the target empty to use the default.</p>
-    </section>
+    <div class="meta-bar">
+      <span>Hub: <code>/hub</code></span>
+      <span>API: <code id="apiBaseLabel"></code></span>
+      <span>Last update: <strong id="lastUpdateLabel">never</strong></span>
+      <span id="globalMessage" class="meta-message"></span>
+    </div>
 
-    <section class="card">
-      <h2>Create a Projector</h2>
-      <button id="createProjectorButton">POST /api/devices/create</button>
-      <p class="hint">Lamp brightness comes from <code>projector.csv</code>, which includes a NoPower stretch.</p>
-    </section>
+    <nav class="tabs" aria-label="Admin sections">
+      <button class="tab active" data-tab="overview">Overview</button>
+      <button class="tab" data-tab="devices">Devices</button>
+      <button class="tab" data-tab="motion">Motion</button>
+      <button class="tab" data-tab="commands">Commands</button>
+      <button class="tab" data-tab="logs">Logs</button>
+    </nav>
 
-    <section class="card">
-      <h2>Create a MotionSensor</h2>
-      <button id="createMotionSensorButton">POST /api/devices/create</button>
-      <p class="hint">Occupied seats come from <code>motion_sensor.csv</code>. The sensor is monitor-only.</p>
-    </section>
+    <main>
+      <section id="tab-overview" class="tab-panel active">
+        <div class="grid cards-4">
+          <div class="card stat"><div class="stat-label">Devices</div><div class="stat-value" id="statDevices">0</div><div class="stat-sub" id="statDevicesSub">-</div></div>
+          <div class="card stat"><div class="stat-label">Needs attention</div><div class="stat-value" id="statAttention">0</div><div class="stat-sub" id="statAttentionSub">Fault / NoPower / Disconnected</div></div>
+          <div class="card stat"><div class="stat-label">Motion objects</div><div class="stat-value" id="statMotion">0</div><div class="stat-sub" id="statMotionSub">-</div></div>
+          <div class="card stat"><div class="stat-label">Logs (loaded)</div><div class="stat-value" id="statLogs">0</div><div class="stat-sub" id="statLogsSub">API + command events</div></div>
+        </div>
 
-    <section class="card">
-      <h2>Set device messages</h2>
-      <label for="setMessage">Message for all devices</label>
-      <input id="setMessage" type="text" value="No way!" autocomplete="off">
-      <button id="setButton">Apply to all devices</button>
-      <p class="hint">Or edit or remove a single device in the Live snapshot list below.</p>
-    </section>
+        <div class="grid two-col">
+          <div class="card">
+            <div class="card-head">
+              <h2>Devices by type</h2>
+            </div>
+            <div id="overviewTypeBreakdown" class="breakdown"></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h2>Needs attention</h2>
+              <span class="subtle">Devices not reporting OK</span>
+            </div>
+            <div class="table-wrap">
+              <table class="table">
+                <thead><tr><th>Type</th><th>Name</th><th>Status</th><th>Last reading</th></tr></thead>
+                <tbody id="attentionTableBody"><tr><td colspan="4" class="empty">No issues.</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
 
-    <section class="card print-card">
-      <h2>Print device messages</h2>
-      <div class="print-icon" aria-hidden="true">&#128424;</div>
-      <p class="hint">Writes every HelloDevice message to the API server console.</p>
-      <button id="printButton" class="print">Print all messages</button>
-    </section>
+        <div class="grid two-col">
+          <div class="card">
+            <div class="card-head">
+              <h2>Recent API events</h2>
+              <button class="btn btn-small btn-secondary" data-goto-tab="logs">Open logs</button>
+            </div>
+            <div class="table-wrap">
+              <table class="table">
+                <thead><tr><th>Time</th><th>Request</th><th>Status</th><th>Version</th></tr></thead>
+                <tbody id="overviewApiLogBody"><tr><td colspan="4" class="empty">No log entries loaded.</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h2>Recent command events</h2>
+              <button class="btn btn-small btn-secondary" data-goto-tab="logs">Open logs</button>
+            </div>
+            <div class="table-wrap">
+              <table class="table">
+                <thead><tr><th>Time</th><th>Command</th><th>Changed</th><th>Version</th></tr></thead>
+                <tbody id="overviewCmdLogBody"><tr><td colspan="4" class="empty">No log entries loaded.</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
 
-    <section class="card">
-      <h2>Conditional poll</h2>
-      <p style="margin:0; font-size:.85rem; color:#56657a;">
-        Ask for changes since the version currently displayed. The API replies with
-        <code>304 Not Modified</code> when nothing changed.
-      </p>
-      <button id="checkButton" class="secondary">GET /api/devices?since=N</button>
-    </section>
+      <section id="tab-devices" class="tab-panel">
+        <div class="card">
+          <div class="card-head">
+            <h2>Devices</h2>
+            <div class="card-head-actions">
+              <input id="deviceSearch" class="input" type="search" placeholder="Search name, guid, type...">
+              <select id="deviceTypeFilter" class="input">
+                <option value="">All types</option>
+                <option value="helloDevice">HelloDevice</option>
+                <option value="lights">Lights</option>
+                <option value="stereoSpeaker">StereoSpeaker</option>
+                <option value="projector">Projector</option>
+                <option value="airConditioner">AirConditioner</option>
+                <option value="motionSensor">MotionSensor</option>
+              </select>
+              <select id="deviceStatusFilter" class="input">
+                <option value="">All statuses</option>
+                <option value="Ok">Ok</option>
+                <option value="Fault">Fault</option>
+                <option value="NoPower">NoPower</option>
+                <option value="Disconnected">Disconnected</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="table table-clickable">
+              <thead><tr><th>Type</th><th>Name</th><th>GUID</th><th>Status</th><th>Summary</th><th>Last reading</th></tr></thead>
+              <tbody id="devicesTableBody"><tr><td colspan="6" class="empty">No devices.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
 
-    <section class="card wide">
-      <h2>Live snapshot</h2>
-      <ul id="deviceList" class="devices">
-        <li class="empty">Waiting for the initial snapshot&hellip;</li>
-      </ul>
-    </section>
+        <div class="grid two-col">
+          <div class="card">
+            <div class="card-head"><h2>Selected device</h2><span class="subtle">Select a row to inspect and control.</span></div>
+            <div id="deviceDetail" class="detail empty">No device selected.</div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2>Create device</h2></div>
+            <div class="form-grid">
+              <label>Type
+                <select id="createDeviceType" class="input">
+                  <option value="helloDevice">HelloDevice</option>
+                  <option value="lights">Lights</option>
+                  <option value="stereoSpeaker">StereoSpeaker</option>
+                  <option value="projector">Projector</option>
+                  <option value="airConditioner">AirConditioner</option>
+                  <option value="motionSensor">MotionSensor</option>
+                </select>
+              </label>
+              <div id="createDeviceFields" class="form-grid span-2"></div>
+              <div class="span-2">
+                <button id="createDeviceBtn" class="btn">Create device</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
 
-    <section class="card wide">
-      <h2>Activity</h2>
-      <pre id="log" class="log"></pre>
-    </section>
-  </main>
+      <section id="tab-motion" class="tab-panel">
+        <div class="grid cards-3">
+          <div class="card stat"><div class="stat-label">Seats</div><div class="stat-value" id="statSeats">0</div><div class="stat-sub" id="statSeatsSub">-</div></div>
+          <div class="card stat"><div class="stat-label">Doors</div><div class="stat-value" id="statDoors">0</div><div class="stat-sub" id="statDoorsSub">-</div></div>
+          <div class="card stat"><div class="stat-label">Taken seats</div><div class="stat-value" id="statTakenSeats">0</div><div class="stat-sub">Used by speaker rebalance</div></div>
+        </div>
 
-  <script src="./lib/signalr/signalr.min.js"></script>
-  <script src="./app.js?v=7"></script>
+        <div class="grid two-col">
+          <div class="card">
+            <div class="card-head"><h2>Seats</h2><span class="subtle">Registry seat objects (not motion-sensor bitmasks).</span></div>
+            <div class="table-wrap">
+              <table class="table table-clickable">
+                <thead><tr><th>GUID</th><th>Position</th><th>Occupied</th><th>Changes</th></tr></thead>
+                <tbody id="seatsTableBody"><tr><td colspan="4" class="empty">No seats.</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2>Entrance doors</h2></div>
+            <div class="table-wrap">
+              <table class="table table-clickable">
+                <thead><tr><th>GUID</th><th>Opened</th><th>Changes</th></tr></thead>
+                <tbody id="doorsTableBody"><tr><td colspan="3" class="empty">No doors.</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid two-col">
+          <div class="card">
+            <div class="card-head"><h2>Selected motion object</h2></div>
+            <div id="motionDetail" class="detail empty">No motion object selected.</div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2>Create motion object</h2></div>
+            <div class="form-grid">
+              <label>Object type
+                <select id="createMotionType" class="input">
+                  <option value="seat">Seat</option>
+                  <option value="entranceDoor">Entrance door</option>
+                </select>
+              </label>
+              <div id="createMotionFields" class="form-grid span-2"></div>
+              <div class="span-2">
+                <button id="createMotionBtn" class="btn">Create motion object</button>
+              </div>
+            </div>
+            <p class="subtle" style="margin-top:.75rem;">Motion-sensor devices still report occupied seat numbers from sensor readings. Registry seats/doors created here are separate objects that can be observed/managed by the system.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-commands" class="tab-panel">
+        <div class="grid two-col">
+          <div class="card">
+            <div class="card-head"><h2>Run command</h2><span class="subtle">Manual admin command console.</span></div>
+            <div class="form-grid">
+              <label>Command
+                <select id="commandSelect" class="input"></select>
+              </label>
+              <div id="commandFields" class="form-grid span-2"></div>
+              <div class="span-2 button-row">
+                <button id="runCommandBtn" class="btn">Run command</button>
+                <button id="resetCommandBtn" class="btn btn-secondary">Reset form</button>
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2>Command response</h2><span class="subtle">Last manual command result.</span></div>
+            <div id="commandResult" class="detail empty">No command run yet.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Quick actions</h2><span class="subtle">Common admin operations.</span></div>
+          <div class="button-row">
+            <button class="btn btn-secondary quick-action" data-action="refresh">Refresh state/logs</button>
+            <button class="btn btn-secondary quick-action" data-action="rebalance">Rebalance speakers</button>
+            <button class="btn btn-secondary quick-action" data-action="print-messages">Print HelloDevice messages</button>
+            <button class="btn btn-secondary quick-action" data-action="show-start">Start show</button>
+            <button class="btn btn-secondary quick-action" data-action="show-end">End show</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-logs" class="tab-panel">
+        <div class="card">
+          <div class="card-head">
+            <h2>Logs</h2>
+            <div class="card-head-actions">
+              <select id="logTypeSelect" class="input">
+                <option value="api">API events</option>
+                <option value="commands">Command events</option>
+              </select>
+              <input id="logSearch" class="input" type="search" placeholder="Filter by type/request id...">
+              <select id="logSuccessFilter" class="input">
+                <option value="">All outcomes</option>
+                <option value="true">Success / changed</option>
+                <option value="false">Failure / no change</option>
+              </select>
+              <select id="logTake" class="input">
+                <option value="50">50</option>
+                <option value="100" selected>100</option>
+                <option value="200">200</option>
+              </select>
+              <label class="check"><input id="logAutoRefresh" type="checkbox"> Auto-refresh</label>
+              <button id="refreshLogsBtn" class="btn btn-secondary">Refresh logs</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="table table-clickable">
+              <thead id="logsTableHead"></thead>
+              <tbody id="logsTableBody"><tr><td colspan="6" class="empty">No logs loaded.</td></tr></tbody>
+            </table>
+          </div>
+          <div class="log-footer">
+            <span id="logsMeta" class="subtle">-</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Selected log entry</h2><span class="subtle">Full JSON payload.</span></div>
+          <div id="logDetail" class="detail empty">No log entry selected.</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="lib/signalr/signalr.min.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

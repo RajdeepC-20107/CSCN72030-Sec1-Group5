@@ -34,6 +34,20 @@ public class Lights : DataFileDevice
     } = 100;
 
     /// <summary>
+    /// The level the lights had when the current show started, in percent,
+    /// or null when no show has recorded one. It is used to bring the lights
+    /// back when the show ends.
+    /// </summary>
+    public double? LevelBeforeShow { get; set; }
+
+    /// <summary>
+    /// The level the show rules last gave the lights, in percent, or null
+    /// when no show has recorded one. A target that differs from it means
+    /// the operator changed the lights by hand since.
+    /// </summary>
+    public double? AutomaticLevel { get; set; }
+
+    /// <summary>
     /// Whether the lights have been dimmed or not.
     /// </summary>
     public bool IsDimmed { get; set; } = false;
@@ -59,6 +73,8 @@ public class Lights : DataFileDevice
             if(MaximumBrightness < field) {
                 MaximumBrightness = field;
             }
+            Brightness = Math.Clamp(Brightness, MinimumBrightness, MaximumBrightness);
+            TargetBrightness = Math.Clamp(TargetBrightness, MinimumBrightness, MaximumBrightness);
         }
     } = 10;
 
@@ -72,6 +88,8 @@ public class Lights : DataFileDevice
             if(MinimumBrightness > field) {
                 MinimumBrightness = field;
             }
+            Brightness = Math.Clamp(Brightness, MinimumBrightness, MaximumBrightness);
+            TargetBrightness = Math.Clamp(TargetBrightness, MinimumBrightness, MaximumBrightness);
         } 
     } = 100;
 

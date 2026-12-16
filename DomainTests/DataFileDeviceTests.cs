@@ -102,7 +102,7 @@ public sealed class DataFileDeviceTests
             "2026-11-16T19:00:00,40.0,%,Ok",
             "garbage"
         );
-        StereoSpeaker speaker = new(StereoSpeaker.SpeakerPosition.Center, path);
+        StereoSpeaker speaker = new(SpeakerPlacements.Center, path);
 
         // Act
         DeviceReading reading = speaker.Read();
@@ -217,20 +217,21 @@ public sealed class DataFileDeviceTests
     }
 
     /// <summary>
-    /// Reading an occupancy mask should decode the occupied seats.
+    /// Reading an occupancy mask should set the seats the sensor covers.
     /// </summary>
     [TestMethod]
     public void MotionSensorDecodesOccupiedSeats()
     {
-        // Arrange: 5 is binary 101, so seats 1 and 3.
-        bool[] expectedOccupancy = [true, false, true];
+        // Arrange: 5 is binary 101, so observed seats 1 and 3 are occupied.
+        bool[] expectedOccupancy = [true, false, true, false];
         int[] expectedSeats = [1, 3];
         string path = DataFileTestHelper.WriteFile("2026-11-16T19:00:00,5,seats,Ok");
         MotionSensor sensor = new(path);
+        for (int i = 0; i < 4; i++) sensor.Observe(new Seat(new Position3D(i, 0, 0)));
 
         // Act
         sensor.Read();
-        bool[] actualOccupancy = [.. sensor.OccupiedSeats.Cast<bool>()];
+        bool[] actualOccupancy = [.. sensor.Seats.Select(seat => seat.SeatedOn)];
         List<int> actualSeats = sensor.OccupiedSeatNumbers.ToList();
 
         // Assert
@@ -255,7 +256,6 @@ public sealed class DataFileDeviceTests
 
         // Assert
         Assert.HasCount(expectedSeatCount, actualSeats);
-        Assert.HasCount(expectedSeatCount, sensor.OccupiedSeats);
     }
 
     /// <summary>
@@ -273,10 +273,10 @@ public sealed class DataFileDeviceTests
             new Projector(),
             new AirConditioner(),
             new MotionSensor(),
-            new StereoSpeaker(StereoSpeaker.SpeakerPosition.FrontLeft),
-            new StereoSpeaker(StereoSpeaker.SpeakerPosition.Center),
-            new StereoSpeaker(StereoSpeaker.SpeakerPosition.Surround),
-            new StereoSpeaker(StereoSpeaker.SpeakerPosition.Rear),
+            new StereoSpeaker(SpeakerPlacements.FrontLeft),
+            new StereoSpeaker(SpeakerPlacements.Center),
+            new StereoSpeaker(SpeakerPlacements.Surround),
+            new StereoSpeaker(SpeakerPlacements.Rear),
         ];
         List<(DataFileDevice Device, DeviceReading Reading)> readings = [];
 

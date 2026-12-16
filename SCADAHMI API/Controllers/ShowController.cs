@@ -11,25 +11,19 @@ namespace SCADAHMI_API.Controllers;
 
 /// <summary>
 /// Starts and ends the show. The automatic lights follow it: they dim when
-/// it starts and rise when someone moves while it plays.
+/// it starts and rise when something moves while it plays.
 /// </summary>
-/// <param name="lighting"></param>
-/// <param name="registry"></param>
-/// <param name="eventLog"></param>
+/// <param name="show">The state that owns whether the show is playing.</param>
 [Route("api/[controller]")]
 [ApiController]
-public class ShowController(
-    LightingAutomation lighting,
-    DeviceRegistry registry,
-    EventLogService eventLog
-) : ControllerBase
+public class ShowController(ShowState show) : ControllerBase
 {
     /// <summary>
     /// Whether the show is playing.
     /// </summary>
     [HttpGet]
     public IActionResult Get() =>
-        Ok(new ShowStateDto(lighting.ShowPlaying));
+        Ok(new ShowStateDto(show.Playing));
 
     /// <summary>
     /// Starts the show and dims the lights.
@@ -42,12 +36,8 @@ public class ShowController(
     public IActionResult Start(
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] StartShowRequest? request)
     {
-        request ??= new StartShowRequest(null);
-        string requestId = Normalize(request.RequestId);
-
-        lighting.StartShow();
-        return Respond(request, new ApiResponse(
-            requestId, true, new ShowStateDto(lighting.ShowPlaying)));
+        show.Start();
+        return Ok(new ApiResponse(Guid.NewGuid().ToString(), true, new ShowStateDto(show.Playing)));
     }
 
     /// <summary>
@@ -61,29 +51,7 @@ public class ShowController(
     public IActionResult End(
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] EndShowRequest? request)
     {
-        request ??= new EndShowRequest(null);
-        string requestId = Normalize(request.RequestId);
-
-        lighting.EndShow();
-        return Respond(request, new ApiResponse(
-            requestId, true, new ShowStateDto(lighting.ShowPlaying)));
-    }
-
-    /// <summary>
-    /// Uses the supplied request id or generates one when it is blank.
-    /// </summary>
-    /// <param name="requestId"></param>
-    private static string Normalize(string? requestId) =>
-        string.IsNullOrWhiteSpace(requestId) ? Guid.NewGuid().ToString() : requestId;
-
-    /// <summary>
-    /// Logs the request/response pair, then returns it with HTTP 200.
-    /// </summary>
-    /// <param name="request"></param>
-    /// <param name="response"></param>
-    private IActionResult Respond(ApiRequest request, ApiResponse response)
-    {
-        eventLog.EnqueueRequest(request, response, StatusCodes.Status200OK, registry.Version);
-        return Ok(response);
+        show.End();
+        return Ok(new ApiResponse(Guid.NewGuid().ToString(), true, new ShowStateDto(show.Playing)));
     }
 }

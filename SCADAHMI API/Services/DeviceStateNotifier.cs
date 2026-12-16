@@ -9,28 +9,32 @@ namespace SCADAHMI_API.Services;
 /// <summary>
 /// Bridges registry changes to SignalR clients.
 /// </summary>
-/// <param name="hubs">Typed hub context used to reach all connected clients.</param>
-/// <param name="logger">Used to record failed broadcasts.</param>
 public sealed class DeviceStateNotifier(
     IHubContext<ScadaHub, IDeviceClient> hubs,
     ILogger<DeviceStateNotifier> logger)
 {
     /// <summary>
-    /// Builds a snapshot at the given version and pushes it to every connected
-    /// client. Broadcast errors are logged rather than thrown.
+    /// Monotonic snapshot revision for the combined state snapshot.
     /// </summary>
-    /// <param name="registry"></param>
-    /// <param name="version"></param>
-    public async Task PublishAsync(DeviceRegistry registry, int version)
+    public int Version => StateRevision.Shared.Current;
+
+    /// <summary>
+    /// Builds a snapshot and pushes it to every connected client.
+    /// Broadcast errors are logged rather than thrown.
+    /// </summary>
+    public async Task PublishAsync(
+        DeviceRegistry deviceRegistry,
+        MotionSenseableRegistry motionSenseableRegistry,
+        int version)
     {
         try
         {
-            DeviceSnapshotDto snapshot = DeviceSnapshotFactory.Create(registry, version);
+            DeviceSnapshotDto snapshot = DeviceSnapshotFactory.Create(deviceRegistry, motionSenseableRegistry, version);
             await hubs.Clients.All.DevicesChanged(snapshot);
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Could not broadcast the device state change.");
+            logger.LogError(ex, "Could not broadcast the state change.");
         }
     }
 }

@@ -61,9 +61,10 @@ if (builder.Environment.IsDevelopment())
 
 // Shared domain state and application services
 builder.Services.AddSingleton<DeviceRegistry>();
+builder.Services.AddSingleton(MotionSenseableRegistry.Instance);
 builder.Services.AddSingleton<DevicePoller>();
 builder.Services.AddSingleton<CommandDispatcher>();
-builder.Services.AddSingleton(sp => new LightingAutomation(sp.GetRequiredService<DeviceRegistry>()));
+builder.Services.AddSingleton(ShowState.Instance);
 builder.Services.AddSingleton<DeviceStateNotifier>();
 
 // Event logging
@@ -111,26 +112,77 @@ app.MapHub<ScadaHub>("/hub");
 // whether it came from a command, a manager, or a subscribe/unsubscribe.
 DeviceStateNotifier notifier = app.Services.GetRequiredService<DeviceStateNotifier>();
 DeviceRegistry deviceRegistry = app.Services.GetRequiredService<DeviceRegistry>();
-deviceRegistry.Changed += (_, version) => _ = notifier.PublishAsync(deviceRegistry, version);
+MotionSenseableRegistry motionSenseableRegistry = app.Services.GetRequiredService<MotionSenseableRegistry>();
+
+void PublishState(int version) =>
+    _ = notifier.PublishAsync(deviceRegistry, motionSenseableRegistry, version);
+
+deviceRegistry.Changed += (_, version) => PublishState(version);
+motionSenseableRegistry.Changed += (_, version) => PublishState(version);
 
 // Data-file devices are polled at a fixed interval owned by the domain.
 // Polling is an internal process, not a command: it does not go through the
 // CommandBus and is never written to the command log.
 DevicePoller devicePoller = app.Services.GetRequiredService<DevicePoller>();
-// The automatic lights look at the seat sensor after every poll.
-LightingAutomation lightingAutomation = app.Services.GetRequiredService<LightingAutomation>();
-devicePoller.Polled += (_, _) => lightingAutomation.Observe();
+ShowState showState = app.Services.GetRequiredService<ShowState>();
 
-// API tests turn the loop off so snapshots, versions and sampled values are
-// deterministic. Domain tests cover polling; an API test that needs a sample
-// calls DevicePoller.PollOnce itself.
-if (builder.Configuration.GetValue("DevicePoller:Enabled", true))
+// Safety rule: if 50%+ of data-file devices are unhealthy, stop the show.
+// Evaluate after each poll (status updates) and also when show starts, so an
+// already-unhealthy room doesn't keep playing until a later poll transition.
+void EvaluateDeviceHealth()
+{
+    if (DeviceHealthMonitor.StopShowIfMajorityUnhealthy(deviceRegistry, showState))
+    {
+        // Show state is not part of the device snapshot; force a snapshot publish so
+        // connected clients refresh and observe the auto-stop promptly.
+        deviceRegistry.MarkChanged();
+    }
+}
+devicePoller.Polled += (_, _) => EvaluateDeviceHealth();
+showState.Started += (_, _) => EvaluateDeviceHealth();
+
+// The lights follow the show: they dim when it starts and come back when it ends.
+// Motion sensors raise them while it plays, through MotionSensorManager.
+LightsManager.FollowShow(showState, deviceRegistry);
+
+// Motion behavior is triggered by motion sensors observing senseable objects.
+// Manual command path (for demo/admin): if a seat/door command changes state,
+// treat it as sensed only when that object is observed by at least one sensor.
+CommandBus.CommandExecuted += (_, e) =>
+{
+    if (!e.VersionChanged) return;
+    switch (e.Args)
+    {
+        case SetSeatOccupiedCommandArgs seatArgs:
+            foreach (var (seat, _) in seatArgs.SeatOccupancies)
+            {
+                bool observed = deviceRegistry.GetDevicesOfType<MotionSensor>().Any(s => s.Observed.Contains(seat));
+                if (observed) MotionSensorManager.HandleSensed(seat, showState, deviceRegistry, motionSenseableRegistry);
+            }
+            break;
+        case SetEntranceDoorOpenCommandArgs doorArgs:
+            foreach (var (door, opened) in doorArgs.DoorStates)
+            {
+                if (!opened) continue;
+                bool observed = deviceRegistry.GetDevicesOfType<MotionSensor>().Any(s => s.Observed.Contains(door));
+                if (observed) MotionSensorManager.HandleSensed(door, showState, deviceRegistry, motionSenseableRegistry);
+            }
+            break;
+    }
+};
+
+bool pollDataFileDevices = app.Configuration.GetValue("Polling:DataFileDevices:Enabled", true);
+if (pollDataFileDevices)
 {
     devicePoller.Start();
     app.Logger.LogInformation(
         "Polling data-file devices every {IntervalSeconds} s.",
         DevicePoller.DefaultInterval.TotalSeconds
     );
+}
+else
+{
+    app.Logger.LogInformation("Data-file device polling is disabled by configuration.");
 }
 
 // Every command the bus runs is logged, including ones that changed nothing.

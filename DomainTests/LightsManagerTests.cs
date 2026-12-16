@@ -3,10 +3,11 @@ namespace UnitTests;
 using SCADAHMI_Project;
 
 /// <summary>
-/// Test class for the lighting automation system.
+/// Test class for the lights manager: setting a level, and the lights that
+/// follow the show (dim at the start, rise on motion, come back at the end).
 /// </summary>
 [TestClass]
-public sealed class LightingAutomationTests
+public sealed class LightsManagerTests
 {
     /// <summary>
     /// Creates lights subscribed to the registry with a three-line data file.
@@ -19,21 +20,36 @@ public sealed class LightingAutomationTests
 
     /// <summary>
     /// A seat sensor that reports the given occupancy masks one poll at a time.
+    /// It observes one registry seat per bit used by the masks.
     /// </summary>
-    private static MotionSensor NewSensor(DeviceRegistry registry, params int[] masks) =>
-        MotionSensorManager.CreateDevice(
+    private static MotionSensor NewSensor(DeviceRegistry registry, ShowState show, params int[] masks)
+    {
+        MotionSenseableRegistry senseables = new();
+        MotionSensor sensor = MotionSensorManager.CreateDevice(
             new CreateMotionSensorArgs(DataFileTestHelper.WriteFile(
                 masks.Select((mask, i) => $"2026-11-16T19:00:{i:00},{mask},seats,Ok").ToArray())),
-            registry)!;
+            registry,
+            senseables,
+            show)!;
+
+        int seatCount = Math.Max(1, (int)Math.Ceiling(Math.Log2(masks.DefaultIfEmpty(0).Max() + 1)));
+        seatCount = Math.Max(seatCount, 4);
+        for (int i = 0; i < seatCount; i++)
+        {
+            Seat seat = SeatManager.CreateSeat(new CreateSeatArgs(new Position3D(i, 0, 0)), senseables)!;
+            sensor.Observe(seat);
+        }
+        return sensor;
+    }
 
     /// <summary>
-    /// Polls the registry once and lets the automation observe the new
-    /// readings.
+    /// A show that the lights in the registry follow.
     /// </summary>
-    private static void Poll(DeviceRegistry registry, LightingAutomation automation)
+    private static ShowState NewShow(DeviceRegistry registry)
     {
-        DevicePoller.PollOnce(registry);
-        automation.Observe();
+        ShowState show = new();
+        LightsManager.FollowShow(show, registry);
+        return show;
     }
 
     // Dimming when the show starts
@@ -43,23 +59,23 @@ public sealed class LightingAutomationTests
     /// dim level.
     /// </summary>
     [TestMethod]
-    public void LightsAtSixtyDimToFifteenWhenTheShowStarts()
+    public void LightsAtSixtyDimToTheDimLevelWhenTheShowStarts()
     {
         // Arrange
         double initialBrightness = 60;
-        double expectedBrightness = LightingAutomation.DIM_LEVEL;
+        double expectedBrightness = LightsManager.DIM_LEVEL;
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
         LightsManager.SetBrightness([(lights, initialBrightness)], registry);
-        LightingAutomation automation = new(registry);
+        ShowState show = NewShow(registry);
 
         // Act
-        automation.StartShow();
+        show.Start();
 
         // Assert
         Assert.AreEqual(expectedBrightness, lights.TargetBrightness);
         Assert.IsTrue(lights.IsDimmed);
-        Assert.IsTrue(automation.ShowPlaying);
+        Assert.IsTrue(show.Playing);
     }
 
     /// <summary>
@@ -74,10 +90,10 @@ public sealed class LightingAutomationTests
         NewLights(registry);
         int versionBefore = registry.Version;
         int expectedVersion = versionBefore + 1;
-        LightingAutomation automation = new(registry);
+        ShowState show = NewShow(registry);
 
         // Act
-        automation.StartShow();
+        show.Start();
 
         // Assert
         Assert.AreEqual(expectedVersion, registry.Version);
@@ -88,7 +104,7 @@ public sealed class LightingAutomationTests
     /// leave them where they are.
     /// </summary>
     [TestMethod]
-    public void LightsAlreadyDimmerThanTheDIM_LEVELStayWhereTheyAre()
+    public void LightsAlreadyDimmerThanTheDimLevelStayWhereTheyAre()
     {
         // Arrange
         double initialBrightness = 8;
@@ -96,9 +112,10 @@ public sealed class LightingAutomationTests
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
         LightsManager.SetBrightness([(lights, initialBrightness)], registry);
+        ShowState show = NewShow(registry);
 
         // Act
-        new LightingAutomation(registry).StartShow();
+        show.Start();
 
         // Assert
         Assert.AreEqual(expectedBrightness, lights.TargetBrightness);
@@ -111,13 +128,14 @@ public sealed class LightingAutomationTests
     public void EveryLightDimsWhenTheShowStarts()
     {
         // Arrange
-        double expectedBrightness = LightingAutomation.DIM_LEVEL;
+        double expectedBrightness = LightsManager.DIM_LEVEL;
         DeviceRegistry registry = new();
         Lights first = NewLights(registry);
         Lights second = NewLights(registry);
+        ShowState show = NewShow(registry);
 
         // Act
-        new LightingAutomation(registry).StartShow();
+        show.Start();
 
         // Assert
         Assert.AreEqual(expectedBrightness, first.TargetBrightness);
@@ -125,7 +143,7 @@ public sealed class LightingAutomationTests
     }
 
     /// <summary>
-    /// Starting a show that is already playing should do nothing.
+    /// Starting a show that is already playing should not dim the lights again.
     /// </summary>
     [TestMethod]
     public void StartingAShowThatIsAlreadyPlayingDoesNothing()
@@ -135,12 +153,12 @@ public sealed class LightingAutomationTests
         double expectedBrightness = handSetBrightness;
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
-        LightingAutomation automation = new(registry);
-        automation.StartShow();
+        ShowState show = NewShow(registry);
+        show.Start();
         LightsManager.SetBrightness([(lights, handSetBrightness)], registry);
 
         // Act
-        bool started = automation.StartShow();
+        bool started = show.Start();
 
         // Assert
         Assert.IsFalse(started);
@@ -155,67 +173,178 @@ public sealed class LightingAutomationTests
     public void TheShowCanStartWithNoLightsRegistered()
     {
         // Arrange
-        LightingAutomation automation = new(new DeviceRegistry());
+        ShowState show = NewShow(new DeviceRegistry());
 
         // Act
-        bool started = automation.StartShow();
+        bool started = show.Start();
 
         // Assert
         Assert.IsTrue(started);
-        Assert.IsTrue(automation.ShowPlaying);
+        Assert.IsTrue(show.Playing);
+    }
+
+    /// <summary>
+    /// An entrance door opening during a show should brighten lights and dim them after the timer.
+    /// </summary>
+    [TestMethod]
+    public async Task DoorOpenDuringShowBrightensThenDimsAfterTimer()
+    {
+        DeviceRegistry registry = new();
+        LightsManager.ResetDoorBrightenStateForTests(registry);
+        Lights lights = NewLights(registry);
+        LightsManager.SetBrightness([(lights, 40)], registry);
+        ShowState show = NewShow(registry);
+        show.Start();
+
+        bool brightened = LightsManager.BrightenForDoor(show, registry, TimeSpan.FromMilliseconds(30));
+
+        Assert.IsTrue(brightened);
+        Assert.AreEqual(LightsManager.MOTION_LEVEL, lights.TargetBrightness);
+        await Task.Delay(80);
+        Assert.AreEqual(LightsManager.DIM_LEVEL, lights.TargetBrightness);
+        Assert.AreEqual(40, lights.LevelBeforeShow);
+        LightsManager.ResetDoorBrightenStateForTests(registry);
+    }
+
+    /// <summary>
+    /// A door opening again before the timer ends should reset the timer.
+    /// </summary>
+    [TestMethod]
+    public async Task DoorOpenAgainResetsBrightenTimer()
+    {
+        DeviceRegistry registry = new();
+        LightsManager.ResetDoorBrightenStateForTests(registry);
+        Lights lights = NewLights(registry);
+        LightsManager.SetBrightness([(lights, 40)], registry);
+        ShowState show = NewShow(registry);
+        show.Start();
+
+        LightsManager.BrightenForDoor(show, registry, TimeSpan.FromMilliseconds(80));
+        await Task.Delay(40);
+        LightsManager.BrightenForDoor(show, registry, TimeSpan.FromMilliseconds(80));
+        await Task.Delay(50);
+
+        Assert.AreEqual(LightsManager.MOTION_LEVEL, lights.TargetBrightness); // original timer would have elapsed
+        await Task.Delay(50);
+        Assert.AreEqual(LightsManager.DIM_LEVEL, lights.TargetBrightness);
+        LightsManager.ResetDoorBrightenStateForTests(registry);
+    }
+
+    /// <summary>
+    /// If the show ends while door-brightened, lights stay bright until timer ends, then restore.
+    /// </summary>
+    [TestMethod]
+    public async Task ShowEndDuringDoorBrightenKeepsLightsBrightUntilTimerEnds()
+    {
+        DeviceRegistry registry = new();
+        LightsManager.ResetDoorBrightenStateForTests(registry);
+        Lights lights = NewLights(registry);
+        LightsManager.SetBrightness([(lights, 40)], registry);
+        ShowState show = NewShow(registry);
+        show.Start();
+        LightsManager.BrightenForDoor(show, registry, TimeSpan.FromMilliseconds(80));
+
+        show.End();
+
+        Assert.AreEqual(LightsManager.MOTION_LEVEL, lights.TargetBrightness);
+        Assert.IsFalse(show.Playing);
+        await Task.Delay(120);
+        Assert.AreEqual(40, lights.TargetBrightness);
+        Assert.IsNull(lights.LevelBeforeShow);
+        LightsManager.ResetDoorBrightenStateForTests(registry);
+    }
+
+    /// <summary>
+    /// Door open should not brighten when no show is playing.
+    /// </summary>
+    [TestMethod]
+    public void DoorOpenWhenShowNotPlayingDoesNothing()
+    {
+        DeviceRegistry registry = new();
+        LightsManager.ResetDoorBrightenStateForTests(registry);
+        Lights lights = NewLights(registry);
+        LightsManager.SetBrightness([(lights, 40)], registry);
+        ShowState show = NewShow(registry);
+
+        bool brightened = LightsManager.BrightenForDoor(show, registry, TimeSpan.FromMilliseconds(30));
+
+        Assert.IsFalse(brightened);
+        Assert.AreEqual(40, lights.TargetBrightness);
+        LightsManager.ResetDoorBrightenStateForTests(registry);
+    }
+
+    /// <summary>
+    /// Manual brightness change during door-brighten hold should not be overridden by timer.
+    /// </summary>
+    [TestMethod]
+    public async Task ManualChangeDuringDoorBrightenIsNotOverridden()
+    {
+        DeviceRegistry registry = new();
+        LightsManager.ResetDoorBrightenStateForTests(registry);
+        Lights lights = NewLights(registry);
+        LightsManager.SetBrightness([(lights, 40)], registry);
+        ShowState show = NewShow(registry);
+        show.Start();
+        LightsManager.BrightenForDoor(show, registry, TimeSpan.FromMilliseconds(30));
+        LightsManager.SetBrightness([(lights, 70)], registry); // manual/operator change
+
+        await Task.Delay(80);
+
+        Assert.AreEqual(70, lights.TargetBrightness);
+        LightsManager.ResetDoorBrightenStateForTests(registry);
     }
 
     // Rising on motion
 
     /// <summary>
-    /// Polling a seat sensor that reports new movement during the show should
-    /// raise the lights to the motion level.
+    /// A seat that changes during the show should raise the lights to the
+    /// motion level.
     /// </summary>
     [TestMethod]
     public void MovementDuringTheShowRaisesTheLights()
     {
         // Arrange
-        double expectedMOTION_LEVEL = LightingAutomation.MOTION_LEVEL;
+        double expectedBrightness = LightsManager.MOTION_LEVEL;
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
-        NewSensor(registry, 0, 1, 1);
-        LightingAutomation automation = new(registry);
-        automation.StartShow();
-        Poll(registry, automation); // Observe the starting occupancy.
+        ShowState show = NewShow(registry);
+        NewSensor(registry, show, 0, 1, 1);
+        show.Start();
+        DevicePoller.PollOnce(registry); // Nobody sits yet.
 
         // Act
-        Poll(registry, automation);
-
-        // Assert
-        Assert.AreEqual(expectedMOTION_LEVEL, lights.TargetBrightness);
-    }
-
-    /// <summary>
-    /// Polling a seat sensor with no new movement during the show should leave
-    /// the lights dimmed.
-    /// </summary>
-    [TestMethod]
-    public void NoMovementLeavesTheLightsDimmed()
-    {
-        // Arrange
-        double expectedBrightness = LightingAutomation.DIM_LEVEL;
-        DeviceRegistry registry = new();
-        Lights lights = NewLights(registry);
-        NewSensor(registry, 3, 3, 3);
-        LightingAutomation automation = new(registry);
-        Poll(registry, automation);
-        automation.StartShow();
-
-        // Act
-        Poll(registry, automation);
-        Poll(registry, automation);
+        DevicePoller.PollOnce(registry); // Someone sits.
 
         // Assert
         Assert.AreEqual(expectedBrightness, lights.TargetBrightness);
     }
 
     /// <summary>
-    /// Polling movement before the show starts should not change the lights.
+    /// Polling a seat sensor with no change during the show should leave the
+    /// lights dimmed.
+    /// </summary>
+    [TestMethod]
+    public void NoMovementLeavesTheLightsDimmed()
+    {
+        // Arrange
+        double expectedBrightness = LightsManager.DIM_LEVEL;
+        DeviceRegistry registry = new();
+        Lights lights = NewLights(registry);
+        ShowState show = NewShow(registry);
+        NewSensor(registry, show, 3, 3, 3);
+        DevicePoller.PollOnce(registry); // The seats fill before the show.
+        show.Start();
+
+        // Act
+        DevicePoller.PollOnce(registry);
+        DevicePoller.PollOnce(registry);
+
+        // Assert
+        Assert.AreEqual(expectedBrightness, lights.TargetBrightness);
+    }
+
+    /// <summary>
+    /// Movement before the show starts should not change the lights.
     /// </summary>
     [TestMethod]
     public void MovementBeforeTheShowDoesNotChangeTheLights()
@@ -226,49 +355,48 @@ public sealed class LightingAutomationTests
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
         LightsManager.SetBrightness([(lights, initialBrightness)], registry);
-        NewSensor(registry, 0, 1, 3);
-        LightingAutomation automation = new(registry);
+        ShowState show = NewShow(registry);
+        NewSensor(registry, show, 0, 1, 3);
 
         // Act
-        Poll(registry, automation);
-        Poll(registry, automation);
-        Poll(registry, automation);
+        DevicePoller.PollOnce(registry);
+        DevicePoller.PollOnce(registry);
+        DevicePoller.PollOnce(registry);
 
         // Assert
         Assert.AreEqual(expectedBrightness, lights.TargetBrightness);
     }
 
     /// <summary>
-    /// Starting a show after earlier movement should not count that movement
-    /// as movement during the show.
+    /// Movement from before the show should not count as movement during it.
     /// </summary>
     [TestMethod]
     public void MovementFromBeforeTheShowDoesNotCountAsMovementDuringIt()
     {
         // Arrange
-        double expectedDIM_LEVEL = LightingAutomation.DIM_LEVEL;
-        double expectedMOTION_LEVEL = LightingAutomation.MOTION_LEVEL;
+        double expectedDimLevel = LightsManager.DIM_LEVEL;
+        double expectedMotionLevel = LightsManager.MOTION_LEVEL;
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
-        NewSensor(registry, 0, 1, 1, 3);
-        LightingAutomation automation = new(registry);
-        Poll(registry, automation);
-        Poll(registry, automation);
-        automation.StartShow();
+        ShowState show = NewShow(registry);
+        NewSensor(registry, show, 0, 1, 1, 3);
+        DevicePoller.PollOnce(registry);
+        DevicePoller.PollOnce(registry);
+        show.Start();
 
         // Act
-        Poll(registry, automation);
+        DevicePoller.PollOnce(registry);
         double brightnessAfterStart = lights.TargetBrightness;
-        Poll(registry, automation);
+        DevicePoller.PollOnce(registry);
         double brightnessAfterMovement = lights.TargetBrightness;
 
         // Assert
-        Assert.AreEqual(expectedDIM_LEVEL, brightnessAfterStart);
-        Assert.AreEqual(expectedMOTION_LEVEL, brightnessAfterMovement);
+        Assert.AreEqual(expectedDimLevel, brightnessAfterStart);
+        Assert.AreEqual(expectedMotionLevel, brightnessAfterMovement);
     }
 
     /// <summary>
-    /// Polling movement after the show ends should not change the lights.
+    /// Movement after the show ends should not change the lights.
     /// </summary>
     [TestMethod]
     public void MovementAfterTheShowEndsDoesNotChangeTheLights()
@@ -277,65 +405,89 @@ public sealed class LightingAutomationTests
         double expectedBrightness = 100;
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
-        NewSensor(registry, 0, 1);
-        LightingAutomation automation = new(registry);
-        automation.StartShow();
-        Poll(registry, automation);
-        automation.EndShow();
+        ShowState show = NewShow(registry);
+        NewSensor(registry, show, 0, 1);
+        show.Start();
+        DevicePoller.PollOnce(registry);
+        show.End();
 
         // Act
-        Poll(registry, automation);
+        DevicePoller.PollOnce(registry);
 
         // Assert
-        Assert.IsFalse(automation.ShowPlaying);
+        Assert.IsFalse(show.Playing);
         Assert.AreEqual(expectedBrightness, lights.TargetBrightness);
     }
 
     /// <summary>
-    /// Polling movement while the lights are already brighter than the motion
-    /// level should not lower them.
+    /// Movement while the lights are already brighter than the motion level
+    /// should not lower them.
     /// </summary>
     [TestMethod]
-    public void LightsAlreadyBrighterThanTheMOTION_LEVELAreNotLowered()
+    public void LightsAlreadyBrighterThanTheMotionLevelAreNotLowered()
     {
         // Arrange
         double handSetBrightness = 85;
         double expectedBrightness = handSetBrightness;
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
-        NewSensor(registry, 0, 1);
-        LightingAutomation automation = new(registry);
-        automation.StartShow();
-        Poll(registry, automation);
+        ShowState show = NewShow(registry);
+        NewSensor(registry, show, 0, 1);
+        show.Start();
+        DevicePoller.PollOnce(registry);
         LightsManager.SetBrightness([(lights, handSetBrightness)], registry);
 
         // Act
-        Poll(registry, automation);
+        DevicePoller.PollOnce(registry);
 
         // Assert
         Assert.AreEqual(expectedBrightness, lights.TargetBrightness);
     }
 
     /// <summary>
-    /// Observing with no seat sensors should report no change.
+    /// The entrance door opening during the show should raise the lights the
+    /// same way a seat does.
     /// </summary>
     [TestMethod]
-    public void ObservingWithNoSensorsDoesNothing()
+    public void TheDoorOpeningDuringTheShowRaisesTheLights()
     {
         // Arrange
-        double expectedBrightness = LightingAutomation.DIM_LEVEL;
+        double expectedBrightness = LightsManager.MOTION_LEVEL;
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
-        LightingAutomation automation = new(registry);
-        automation.StartShow();
+        ShowState show = NewShow(registry);
+        MotionSensor sensor = NewSensor(registry, show, 0);
+        EntranceDoor door = new();
+        sensor.Observe(door);
+        show.Start();
 
         // Act
-        bool observed = automation.Observe();
-        double actualBrightness = lights.TargetBrightness;
+        door.Opened = true;
 
         // Assert
-        Assert.IsFalse(observed);
-        Assert.AreEqual(expectedBrightness, actualBrightness);
+        Assert.AreEqual(expectedBrightness, lights.TargetBrightness);
+    }
+
+    /// <summary>
+    /// The entrance door opening before the show should not change the lights.
+    /// </summary>
+    [TestMethod]
+    public void TheDoorOpeningBeforeTheShowDoesNotChangeTheLights()
+    {
+        // Arrange
+        double expectedBrightness = 100;
+        DeviceRegistry registry = new();
+        Lights lights = NewLights(registry);
+        ShowState show = NewShow(registry);
+        MotionSensor sensor = NewSensor(registry, show, 0);
+        EntranceDoor door = new();
+        sensor.Observe(door);
+
+        // Act
+        door.Opened = true;
+
+        // Assert
+        Assert.AreEqual(expectedBrightness, lights.TargetBrightness);
     }
 
     // A level set by hand
@@ -348,26 +500,26 @@ public sealed class LightingAutomationTests
     public void AHandSetLevelHoldsUntilTheNextEvent()
     {
         // Arrange
-        double handSetBrightness = 40; //Used in assert
-        double expectedMOTION_LEVEL = LightingAutomation.MOTION_LEVEL;
+        double handSetBrightness = 40;
+        double expectedMotionLevel = LightsManager.MOTION_LEVEL;
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
-        NewSensor(registry, 0, 0, 0, 1);
-        LightingAutomation automation = new(registry);
-        automation.StartShow();
-        Poll(registry, automation);
+        ShowState show = NewShow(registry);
+        NewSensor(registry, show, 0, 0, 0, 1);
+        show.Start();
+        DevicePoller.PollOnce(registry);
         LightsManager.SetBrightness([(lights, handSetBrightness)], registry);
 
         // Act
-        Poll(registry, automation);
-        Poll(registry, automation);
+        DevicePoller.PollOnce(registry);
+        DevicePoller.PollOnce(registry);
         double brightnessAfterNoMovement = lights.TargetBrightness;
-        Poll(registry, automation);
+        DevicePoller.PollOnce(registry);
         double brightnessAfterMovement = lights.TargetBrightness;
 
         // Assert
         Assert.AreEqual(handSetBrightness, brightnessAfterNoMovement);
-        Assert.AreEqual(expectedMOTION_LEVEL, brightnessAfterMovement);
+        Assert.AreEqual(expectedMotionLevel, brightnessAfterMovement);
     }
 
     // Ending the show
@@ -380,20 +532,20 @@ public sealed class LightingAutomationTests
     {
         // Arrange
         double initialBrightness = 60;
-        double expectedDIM_LEVEL = LightingAutomation.DIM_LEVEL;
+        double expectedDimLevel = LightsManager.DIM_LEVEL;
         double expectedRestoredBrightness = initialBrightness;
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
         LightsManager.SetBrightness([(lights, initialBrightness)], registry);
-        LightingAutomation automation = new(registry);
-        automation.StartShow();
+        ShowState show = NewShow(registry);
+        show.Start();
         double brightnessDuringShow = lights.TargetBrightness;
 
         // Act
-        automation.EndShow();
+        show.End();
 
         // Assert
-        Assert.AreEqual(expectedDIM_LEVEL, brightnessDuringShow);
+        Assert.AreEqual(expectedDimLevel, brightnessDuringShow);
         Assert.AreEqual(expectedRestoredBrightness, lights.TargetBrightness);
     }
 
@@ -406,23 +558,23 @@ public sealed class LightingAutomationTests
     {
         // Arrange
         double initialBrightness = 30;
-        double expectedMOTION_LEVEL = LightingAutomation.MOTION_LEVEL;
+        double expectedMotionLevel = LightsManager.MOTION_LEVEL;
         double expectedRestoredBrightness = initialBrightness;
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
         LightsManager.SetBrightness([(lights, initialBrightness)], registry);
-        NewSensor(registry, 0, 1);
-        LightingAutomation automation = new(registry);
-        automation.StartShow();
-        Poll(registry, automation);
-        Poll(registry, automation);
+        ShowState show = NewShow(registry);
+        NewSensor(registry, show, 0, 1);
+        show.Start();
+        DevicePoller.PollOnce(registry);
+        DevicePoller.PollOnce(registry);
         double brightnessDuringShow = lights.TargetBrightness;
 
         // Act
-        automation.EndShow();
+        show.End();
 
         // Assert
-        Assert.AreEqual(expectedMOTION_LEVEL, brightnessDuringShow);
+        Assert.AreEqual(expectedMotionLevel, brightnessDuringShow);
         Assert.AreEqual(expectedRestoredBrightness, lights.TargetBrightness);
     }
 
@@ -440,12 +592,12 @@ public sealed class LightingAutomationTests
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
         LightsManager.SetBrightness([(lights, initialBrightness)], registry);
-        LightingAutomation automation = new(registry);
-        automation.StartShow();
+        ShowState show = NewShow(registry);
+        show.Start();
         LightsManager.SetBrightness([(lights, handSetBrightness)], registry);
 
         // Act
-        automation.EndShow();
+        show.End();
 
         // Assert
         Assert.AreEqual(expectedBrightness, lights.TargetBrightness);
@@ -456,7 +608,7 @@ public sealed class LightingAutomationTests
     /// leave them unchanged and keep the version.
     /// </summary>
     [TestMethod]
-    public void EndingTheShowKeepsALevelThatWasAlreadyDimmerThanTheDIM_LEVEL()
+    public void EndingTheShowKeepsALevelThatWasAlreadyDimmerThanTheDimLevel()
     {
         // Arrange
         double initialBrightness = 8;
@@ -464,13 +616,13 @@ public sealed class LightingAutomationTests
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
         LightsManager.SetBrightness([(lights, initialBrightness)], registry);
-        LightingAutomation automation = new(registry);
-        automation.StartShow();
+        ShowState show = NewShow(registry);
+        show.Start();
         int versionBefore = registry.Version;
         int expectedVersion = versionBefore;
 
         // Act
-        automation.EndShow();
+        show.End();
 
         // Assert
         Assert.AreEqual(expectedBrightness, lights.TargetBrightness);
@@ -486,13 +638,13 @@ public sealed class LightingAutomationTests
         // Arrange
         DeviceRegistry registry = new();
         NewLights(registry);
-        LightingAutomation automation = new(registry);
-        automation.StartShow();
+        ShowState show = NewShow(registry);
+        show.Start();
         int versionBefore = registry.Version;
         int expectedVersion = versionBefore + 1;
 
         // Act
-        automation.EndShow();
+        show.End();
 
         // Assert
         Assert.AreEqual(expectedVersion, registry.Version);
@@ -511,13 +663,13 @@ public sealed class LightingAutomationTests
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
         LightsManager.SetBrightness([(lights, initialBrightness)], registry);
-        LightingAutomation automation = new(registry);
-        automation.StartShow();
-        automation.EndShow();
+        ShowState show = NewShow(registry);
+        show.Start();
+        show.End();
         LightsManager.SetBrightness([(lights, handSetBrightness)], registry);
 
         // Act
-        bool ended = automation.EndShow();
+        bool ended = show.End();
 
         // Assert
         Assert.IsFalse(ended);
@@ -534,12 +686,12 @@ public sealed class LightingAutomationTests
         // Arrange
         double expectedBrightness = 100;
         DeviceRegistry registry = new();
-        LightingAutomation automation = new(registry);
-        automation.StartShow();
+        ShowState show = NewShow(registry);
+        show.Start();
         Lights late = NewLights(registry);
 
         // Act
-        automation.EndShow();
+        show.End();
 
         // Assert
         Assert.AreEqual(expectedBrightness, late.TargetBrightness);
@@ -558,14 +710,14 @@ public sealed class LightingAutomationTests
         DeviceRegistry registry = new();
         Lights lights = NewLights(registry);
         LightsManager.SetBrightness([(lights, firstBrightness)], registry);
-        LightingAutomation automation = new(registry);
-        automation.StartShow();
-        automation.EndShow();
+        ShowState show = NewShow(registry);
+        show.Start();
+        show.End();
         LightsManager.SetBrightness([(lights, secondBrightness)], registry);
 
         // Act
-        automation.StartShow();
-        automation.EndShow();
+        show.Start();
+        show.End();
 
         // Assert
         Assert.AreEqual(expectedBrightness, lights.TargetBrightness);
@@ -708,4 +860,17 @@ public sealed class LightingAutomationTests
         Assert.IsTrue(isDimmedAtLowerLevel);
         Assert.IsFalse(isDimmedAtFullLevel);
     }
+
+    [TestMethod]
+    public void MaxBrightnessClampsCurrentAndTargetBrightness()
+    {
+        DeviceRegistry registry = new();
+        Lights lights = LightsManager.CreateDevice(new CreateLightsArgs(0, 90, null, null, null,
+            DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(3))), registry)!;
+
+        Assert.AreEqual((ushort)90, lights.MaximumBrightness);
+        Assert.AreEqual(90, lights.TargetBrightness);
+        Assert.AreEqual(90, lights.Brightness);
+    }
 }
+

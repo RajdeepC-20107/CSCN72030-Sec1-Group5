@@ -12,7 +12,8 @@ namespace SCADAHMI_API.Contracts.DTOs;
 public record StereoSpeakerStateDto(
     Guid Guid,
     string Name,
-    string Position,
+    Position3D Position,
+    Position3D FocusPosition,
     double Volume,
     double MaxVolume,
     double Balance,
@@ -22,7 +23,7 @@ public record StereoSpeakerStateDto(
 ) : DeviceStateDto(Guid, Name)
 {
     public StereoSpeakerStateDto(StereoSpeaker device) :
-        this(device.Guid, device.Name, device.Position.ToString(),
+        this(device.Guid, device.Name, device.Position, device.FocusPosition,
         device.Volume, device.MaxVolume, device.Balance,
         [.. device.EqualizationBands],
         device.Status.ToString(), DeviceReadingDto.From(device.LastReading)) {}
