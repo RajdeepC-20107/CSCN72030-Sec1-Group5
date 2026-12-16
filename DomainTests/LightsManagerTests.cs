@@ -20,14 +20,27 @@ public sealed class LightsManagerTests
 
     /// <summary>
     /// A seat sensor that reports the given occupancy masks one poll at a time.
+    /// It observes one registry seat per bit used by the masks.
     /// </summary>
-    private static MotionSensor NewSensor(DeviceRegistry registry, ShowState show, params int[] masks) =>
-        MotionSensorManager.CreateDevice(
+    private static MotionSensor NewSensor(DeviceRegistry registry, ShowState show, params int[] masks)
+    {
+        MotionSenseableRegistry senseables = new();
+        MotionSensor sensor = MotionSensorManager.CreateDevice(
             new CreateMotionSensorArgs(DataFileTestHelper.WriteFile(
                 masks.Select((mask, i) => $"2026-11-16T19:00:{i:00},{mask},seats,Ok").ToArray())),
             registry,
-            new MotionSenseableRegistry(),
+            senseables,
             show)!;
+
+        int seatCount = Math.Max(1, (int)Math.Ceiling(Math.Log2(masks.DefaultIfEmpty(0).Max() + 1)));
+        seatCount = Math.Max(seatCount, 4);
+        for (int i = 0; i < seatCount; i++)
+        {
+            Seat seat = SeatManager.CreateSeat(new CreateSeatArgs(new Position3D(i, 0, 0)), senseables)!;
+            sensor.Observe(seat);
+        }
+        return sensor;
+    }
 
     /// <summary>
     /// A show that the lights in the registry follow.

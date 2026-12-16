@@ -172,7 +172,7 @@
     switch (d.$type) {
       case 'helloDevice': return `Message: ${d.message ?? ''}`;
       case 'lights': return `RGB(${d.red ?? '-'}, ${d.green ?? '-'}, ${d.blue ?? '-'}) brightness ${fmtNum(d.targetBrightness,0)}% [${fmtNum(d.minimumBrightness,0)}-${fmtNum(d.maximumBrightness,0)}]`;
-      case 'stereoSpeaker': return `Pos ${fmtPos(d.position)} vol ${fmtNum(d.currentVolume,0)}/${fmtNum(d.maxVolume,0)}%${d.focusPosition ? ` focus ${fmtPos(d.focusPosition)}` : ''}`;
+      case 'stereoSpeaker': return `Pos ${fmtPos(d.position)} vol ${fmtNum(d.volume,0)}/${fmtNum(d.maxVolume,0)}%${d.focusPosition ? ` focus ${fmtPos(d.focusPosition)}` : ''}`;
       case 'projector': return `Power ${d.powerOn ? 'on' : 'off'}, brightness ${fmtNum(d.targetBrightness,0)}%`;
       case 'airConditioner': return `Room ${fmtNum(d.roomTemperature)}°C → target ${fmtNum(d.targetTemperature)}°C`;
       case 'motionSensor': return `Occupied seats: ${(d.occupiedSeats || []).length ? d.occupiedSeats.join(', ') : 'none'}`;
@@ -398,7 +398,7 @@
     if (d.$type === 'stereoSpeaker') {
       return `
         <div class="form-grid" style="margin-top:10px;">
-          <label>Volume (0-100)<input id="dcVolume" class="input" type="number" min="0" max="100" step="0.1" value="${esc(draftGet(id,'volume', d.currentVolume ?? 0))}"></label>
+          <label>Volume (0-100)<input id="dcVolume" class="input" type="number" min="0" max="100" step="0.1" value="${esc(draftGet(id,'volume', d.volume ?? 0))}"></label>
           <div style="display:flex;align-items:end;"><button id="dcSetVolume" class="btn btn-secondary">Set volume</button></div>
           <label>Max volume (0-100)<input id="dcMaxVolume" class="input" type="number" min="0" max="100" step="0.1" value="${esc(draftGet(id,'maxVolume', d.maxVolume ?? 100))}"></label>
           <div style="display:flex;align-items:end;"><button id="dcSetMaxVolume" class="btn btn-secondary">Set max volume</button></div>
@@ -427,7 +427,26 @@
         </div>`;
     }
     if (d.$type === 'motionSensor') {
-      return `<p class="help">Motion sensors are read/managed as devices. Occupied seat numbers come from sensor readings (bitmask decoding is internal). To manipulate actual seat/door objects, use the <strong>Motion</strong> tab.</p>`;
+      const observed = (d.observedSenseables || []).map(id => {
+        const m = (state.snapshot.motionSenseables || []).find(x => x.guid === id);
+        const label = m ? (m.$type === 'seat' ? `Seat ${shortGuid(id)}` : `Door ${shortGuid(id)}`) : shortGuid(id);
+        return `<span class="pill" style="margin:2px 4px 2px 0;display:inline-flex;gap:6px;align-items:center;">${esc(label)} <button class="btn btn-small btn-danger" data-unobserve-id="${esc(id)}">Unobserve</button></span>`;
+      }).join('');
+      const options = (state.snapshot.motionSenseables || [])
+        .filter(m => !(d.observedSenseables || []).includes(m.guid))
+        .map(m => `<option value="${esc(m.guid)}">${esc(m.$type === 'seat' ? 'Seat' : 'Door')} ${esc(shortGuid(m.guid))}${m.$type==='seat' ? ' ' + esc(fmtPos(m.position)) : (m.opened?' (open)':' (closed)')}</option>`)
+        .join('');
+      return `
+        <div class="stack">
+          <p class="help">Motion sensors only react to objects they observe. Assign seats/doors here.</p>
+          <div><strong>Observed objects</strong><div style="margin-top:8px;">${observed || '<span class="muted">None</span>'}</div></div>
+          <div class="form-grid">
+            <label class="span-2">Add observed object
+              <select id="dcObserveSenseable" class="input"><option value="">Select seat/door...</option>${options}</select>
+            </label>
+          </div>
+          <button id="dcObserveBtn" class="btn btn-small">Observe selected object</button>
+        </div>`;
     }
     return '';
   }
@@ -447,6 +466,20 @@
       const msg = q('dcMessage'); bindDraft(id,'message',msg);
       q('dcSetMessage').addEventListener('click', () => runAction('Set message', () => postCommand('/api/commands/set-message', { messages: { [id]: msg.value } })));
       q('dcPrintMessages').addEventListener('click', () => runAction('Print messages', () => postCommand('/api/commands/print-messages')));
+    }
+    if (d.$type === 'motionSensor') {
+      const sel = q('dcObserveSenseable');
+      q('dcObserveBtn')?.addEventListener('click', () => {
+        const senseableGuid = sel?.value;
+        if (!senseableGuid) return toast('Select a seat/door to observe.', 'error');
+        runAction('Observe object', () => apiFetch('/api/motionsenseable/observe', { method:'POST', body: JSON.stringify({ requestId: newRequestId(), sensorGuid: id, senseableGuid }) }));
+      });
+      els.deviceDetail.querySelectorAll('[data-unobserve-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const senseableGuid = btn.getAttribute('data-unobserve-id');
+          runAction('Stop observing object', () => apiFetch('/api/motionsenseable/stop-observing', { method:'POST', body: JSON.stringify({ requestId: newRequestId(), sensorGuid: id, senseableGuid }) }));
+        });
+      });
     }
     if (d.$type === 'lights') {
       const b=q('dcBrightness'), r=q('dcRed'), g=q('dcGreen'), bl=q('dcBlue');
@@ -611,7 +644,7 @@
       wrap.innerHTML = field('Target temperature (°C)', input('cdTargetTemp','number','min="16" max="30" step="0.1" value="21"'));
     } else if (type === 'motionSensor') {
       wrap.innerHTML = `
-        ${field('Seat count', input('cdSeatCount','number','min="0" max="62" value="4"'))}
+        <p class="help span-2">Motion sensor is monitor-only. Create it independently, then assign seats/doors for it to observe in Device Detail.</p>
         ${field('Data file path (optional)', input('cdDataFile','text','placeholder="leave blank for default"'))}`;
     } else {
       wrap.innerHTML = '';
@@ -627,8 +660,7 @@
     else if (type === 'projector') payload = { $type:'projector' };
     else if (type === 'airConditioner') payload = { $type:'airConditioner', targetTemperature: numOrNull(q('cdTargetTemp').value) };
     else if (type === 'motionSensor') {
-      const seatCountRaw = q('cdSeatCount').value;
-      payload = { $type:'motionSensor', seatCount: seatCountRaw === '' ? 4 : Number(seatCountRaw), dataFilePath: q('cdDataFile').value || null };
+      payload = { $type:'motionSensor', dataFilePath: q('cdDataFile').value || null };
     }
     else return;
     await runAction('Create device', () => postCreateDevice(payload));

@@ -5,21 +5,20 @@ namespace SCADAHMI_Project;
 /// <para>
 /// A sensor observes individual <see cref="IMotionSenseable"/> objects, such
 /// as seats and the entrance door, and raises <see cref="Sensed"/> when one
-/// of them changes. It creates its own seats, one per seat it covers, and
-/// copies the occupancy from its data file into them on every poll.
+/// of them changes. Observed objects are assigned explicitly; the sensor does
+/// not create seats.
 /// </para>
 /// <para>
 /// Data file value: seat occupancy, where bit 0 is seat 1, bit 1 is seat 2
 /// and so on. For example 5 (binary 101) means seats 1 and 3 are occupied.
-/// The value is only read at this boundary. Everything else works with the
-/// seat objects.
+/// The value is only read at this boundary and applied to observed seats in
+/// observation order. Everything else works with the seat objects.
 /// </para>
 /// </summary>
 public sealed class MotionSensor : DataFileDevice
 {
     /// <summary>
-    /// How many seats a sensor covers when no count is given. It matches the
-    /// bundled data file, whose largest value is 15 (four seats).
+    /// Default number of seats historically used by sample data.
     /// </summary>
     public const int DEFAULT_SEAT_COUNT = 4;
 
@@ -35,25 +34,13 @@ public sealed class MotionSensor : DataFileDevice
     private const int MAX_SEATS = 62;
 
     private readonly Lock observeGate = new();
-    private readonly List<Seat> seats = [];
     private readonly List<IMotionSenseable> observed = [];
 
     /// <summary>Parameterized constructor for a MotionSensor object.</summary>
     /// <param name="dataFilePath">The data file to read. Defaults to the bundled motion_sensor.csv.</param>
-    /// <param name="seatCount">How many seats the sensor covers, from 0 to 62.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The seat count is below 0 or above 62.</exception>
-    public MotionSensor(string? dataFilePath = null, int seatCount = DEFAULT_SEAT_COUNT)
+    public MotionSensor(string? dataFilePath = null)
         : base(dataFilePath ?? DataFilePaths.MotionSensor)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(seatCount);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(seatCount, MAX_SEATS);
-
-        for (int index = 0; index < seatCount; index++)
-        {
-            Seat seat = new(new Position3D(index * SEAT_SPACING, 0, 0));
-            seats.Add(seat);
-            Observe(seat);
-        }
     }
 
     public override string Name { get; set; } = nameof(MotionSensor);
@@ -65,7 +52,7 @@ public sealed class MotionSensor : DataFileDevice
     public event EventHandler<IMotionSenseable>? Sensed;
 
     /// <summary>
-    /// The seats this sensor created, in seat order: the first is seat 1.
+    /// Seats currently observed by this sensor, in observation order.
     /// </summary>
     public IReadOnlyList<Seat> Seats
     {
@@ -73,13 +60,13 @@ public sealed class MotionSensor : DataFileDevice
         {
             lock (observeGate)
             {
-                return [.. seats];
+                return observed.OfType<Seat>().ToList();
             }
         }
     }
 
     /// <summary>
-    /// Everything this sensor observes, including its own seats.
+    /// Everything this sensor observes.
     /// </summary>
     public IReadOnlyList<IMotionSenseable> Observed
     {
@@ -93,7 +80,7 @@ public sealed class MotionSensor : DataFileDevice
     }
 
     /// <summary>
-    /// Seat numbers (starting at 1) that are currently occupied (FR-004).
+    /// Observed seat numbers (starting at 1 in observation order) that are occupied.
     /// </summary>
     public IReadOnlyList<int> OccupiedSeatNumbers
     {
@@ -101,7 +88,8 @@ public sealed class MotionSensor : DataFileDevice
         {
             lock (observeGate)
             {
-                return seats
+                return observed
+                    .OfType<Seat>()
                     .Select((seat, index) => (seat, number: index + 1))
                     .Where(pair => pair.seat.SeatedOn)
                     .Select(pair => pair.number)

@@ -126,30 +126,27 @@ ShowState showState = app.Services.GetRequiredService<ShowState>();
 // Motion sensors raise them while it plays, through MotionSensorManager.
 LightsManager.FollowShow(showState, deviceRegistry);
 
-// Motion-senseable commands can change state without going through a motion sensor.
-// Rebalance speakers after seat occupancy commands, and brighten lights when a door opens.
+// Motion behavior is triggered by motion sensors observing senseable objects.
+// Manual command path (for demo/admin): if a seat/door command changes state,
+// treat it as sensed only when that object is observed by at least one sensor.
 CommandBus.CommandExecuted += (_, e) =>
 {
-    if (!e.VersionChanged)
-    {
-        return;
-    }
-
+    if (!e.VersionChanged) return;
     switch (e.Args)
     {
         case SetSeatOccupiedCommandArgs seatArgs:
-            bool observedBySensor = deviceRegistry.GetDevicesOfType<MotionSensor>()
-                .Any(sensor => seatArgs.SeatOccupancies.Any(pair => sensor.Observed.Contains(pair.Seat)));
-            if (!observedBySensor)
+            foreach (var (seat, _) in seatArgs.SeatOccupancies)
             {
-                StereoSpeakerManager.RebalanceToTakenSeats(deviceRegistry, motionSenseableRegistry);
+                bool observed = deviceRegistry.GetDevicesOfType<MotionSensor>().Any(s => s.Observed.Contains(seat));
+                if (observed) MotionSensorManager.HandleSensed(seat, showState, deviceRegistry, motionSenseableRegistry);
             }
             break;
-
         case SetEntranceDoorOpenCommandArgs doorArgs:
-            if (doorArgs.DoorStates.Any(pair => pair.Opened))
+            foreach (var (door, opened) in doorArgs.DoorStates)
             {
-                LightsManager.BrightenForDoor(showState, deviceRegistry);
+                if (!opened) continue;
+                bool observed = deviceRegistry.GetDevicesOfType<MotionSensor>().Any(s => s.Observed.Contains(door));
+                if (observed) MotionSensorManager.HandleSensed(door, showState, deviceRegistry, motionSenseableRegistry);
             }
             break;
     }

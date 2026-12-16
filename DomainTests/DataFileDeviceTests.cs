@@ -222,11 +222,12 @@ public sealed class DataFileDeviceTests
     [TestMethod]
     public void MotionSensorDecodesOccupiedSeats()
     {
-        // Arrange: 5 is binary 101, so seats 1 and 3 of the default four.
+        // Arrange: 5 is binary 101, so observed seats 1 and 3 are occupied.
         bool[] expectedOccupancy = [true, false, true, false];
         int[] expectedSeats = [1, 3];
         string path = DataFileTestHelper.WriteFile("2026-11-16T19:00:00,5,seats,Ok");
         MotionSensor sensor = new(path);
+        for (int i = 0; i < 4; i++) sensor.Observe(new Seat(new Position3D(i, 0, 0)));
 
         // Act
         sensor.Read();

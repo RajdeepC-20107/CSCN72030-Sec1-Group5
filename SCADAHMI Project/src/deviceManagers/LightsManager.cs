@@ -190,10 +190,6 @@ public class LightsManager : IDeviceManager<Lights, CreateLightsArgs>
     /// show ends while they are brightened, they stay brightened until the timer
     /// ends and then return to their pre-show level.
     /// </summary>
-    /// <param name="show">Defaults to ShowState.Instance.</param>
-    /// <param name="registry">Defaults to DeviceRegistry.Instance.</param>
-    /// <param name="duration">Defaults to <see cref="DOOR_BRIGHTEN_DURATION"/>.</param>
-    /// <returns>True when the lights were brightened or the timer was reset.</returns>
     public static bool BrightenForDoor(
         ShowState? show = null,
         DeviceRegistry? registry = null,
@@ -218,6 +214,7 @@ public class LightsManager : IDeviceManager<Lights, CreateLightsArgs>
                 return false;
             }
 
+            // Raise immediately using the normal command path (bumps version/pushes snapshot).
             RaiseForMotion(registry);
             ScheduleDoorBrightenRestore(show, registry, wait, state);
             return true;
@@ -268,6 +265,7 @@ public class LightsManager : IDeviceManager<Lights, CreateLightsArgs>
                 return;
             }
 
+            bool shouldPublish = false;
             lock (showGate)
             {
                 if (!ReferenceEquals(state.Cts, cts))
@@ -280,18 +278,28 @@ public class LightsManager : IDeviceManager<Lights, CreateLightsArgs>
 
                 if (show.Playing)
                 {
-                    DimToShowLevel(registry);
+                    shouldPublish = DimToShowLevel(registry);
                 }
                 else if (state.RestorePendingAfterShow)
                 {
                     state.RestorePendingAfterShow = false;
-                    RestoreAfterShowNow(registry, state);
+                    shouldPublish = RestoreAfterShowNow(registry, state);
                 }
+            }
+
+            // Ensure clients get a post-timer snapshot even if command execution path
+            // did not advance version for an unexpected reason.
+            if (shouldPublish)
+            {
+                // CommandBus already marks changed on actual command changes; this is a no-op safety net
+                // only when no version bump happened would be ideal, but bumping here guarantees delivery.
+                // Keep it idempotent by publishing via registry change.
+                registry.MarkChanged();
             }
         });
     }
 
-    private static void DimToShowLevel(DeviceRegistry registry)
+    private static bool DimToShowLevel(DeviceRegistry registry)
     {
         IReadOnlyList<Lights> lights = registry.GetDevicesOfType<Lights>();
         List<(Lights, double)> changes = [];
@@ -305,17 +313,21 @@ public class LightsManager : IDeviceManager<Lights, CreateLightsArgs>
                 continue;
             }
 
-            changes.Add((light, Math.Min(light.TargetBrightness, DIM_LEVEL)));
+            double target = Math.Min(light.TargetBrightness, DIM_LEVEL);
+            if (Math.Abs(target - light.TargetBrightness) < 0.0001) continue;
+            changes.Add((light, target));
         }
 
         if (changes.Count == 0)
         {
-            return;
+            return false;
         }
 
         Dictionary<Guid, double> previous = lights.ToDictionary(l => l.Guid, l => l.TargetBrightness);
+        int beforeVersion = registry.Version;
         SetBrightness(changes, registry);
 
+        bool changed = registry.Version != beforeVersion;
         foreach (Lights light in lights)
         {
             if (light.LevelBeforeShow is null || light.AutomaticLevel is null)
@@ -328,6 +340,8 @@ public class LightsManager : IDeviceManager<Lights, CreateLightsArgs>
                 light.AutomaticLevel = light.TargetBrightness;
             }
         }
+
+        return changed;
     }
 
     private static void RestoreAfterShowNow(DeviceRegistry registry)
@@ -335,7 +349,7 @@ public class LightsManager : IDeviceManager<Lights, CreateLightsArgs>
         RestoreAfterShowNow(registry, GetDoorBrightenState(registry));
     }
 
-    private static void RestoreAfterShowNow(DeviceRegistry registry, DoorBrightenState state)
+    private static bool RestoreAfterShowNow(DeviceRegistry registry, DoorBrightenState state)
     {
         List<(Lights, double)> restores = [];
 
@@ -356,8 +370,12 @@ public class LightsManager : IDeviceManager<Lights, CreateLightsArgs>
 
         if (restores.Count > 0)
         {
+            int beforeVersion = registry.Version;
             SetBrightness(restores, registry);
+            return registry.Version != beforeVersion;
         }
+
+        return false;
     }
 
     public static void ResetDoorBrightenStateForTests()
