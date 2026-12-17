@@ -170,7 +170,6 @@
 
   function deviceSummary(d) {
     switch (d.$type) {
-      case 'helloDevice': return `Message: ${d.message ?? ''}`;
       case 'lights': return `RGB(${d.red ?? '-'}, ${d.green ?? '-'}, ${d.blue ?? '-'}) brightness ${fmtNum(d.targetBrightness,0)}% [${fmtNum(d.minimumBrightness,0)}-${fmtNum(d.maximumBrightness,0)}]`;
       case 'stereoSpeaker': return `Pos ${fmtPos(d.position)} vol ${fmtNum(d.volume,0)}/${fmtNum(d.maxVolume,0)}%${d.focusPosition ? ` focus ${fmtPos(d.focusPosition)}` : ''}`;
       case 'projector': return `Power ${d.powerOn ? 'on' : 'off'}, brightness ${fmtNum(d.targetBrightness,0)}%`;
@@ -184,7 +183,7 @@
     return `(${fmtNum(p.x)}, ${fmtNum(p.y)}, ${fmtNum(p.z)})`;
   }
   function deviceTypeLabel(t) {
-    return ({helloDevice:'HelloDevice', lights:'Lights', stereoSpeaker:'StereoSpeaker', projector:'Projector', airConditioner:'AirConditioner', motionSensor:'MotionSensor'})[t] || t || 'Unknown';
+    return ({lights:'Lights', stereoSpeaker:'StereoSpeaker', projector:'Projector', airConditioner:'AirConditioner', motionSensor:'MotionSensor'})[t] || t || 'Unknown';
   }
 
   function renderAll() {
@@ -374,16 +373,6 @@
 
   function deviceControlsHtml(d) {
     const id = d.guid;
-    if (d.$type === 'helloDevice') {
-      return `
-        <div class="form-grid" style="margin-top:10px;">
-          <label>Message <input id="dcMessage" class="input" value="${esc(draftGet(id,'message', d.message || ''))}"></label>
-          <div style="display:flex;align-items:end;gap:8px;">
-            <button id="dcSetMessage" class="btn btn-secondary">Set message</button>
-            <button id="dcPrintMessages" class="btn btn-secondary">Print all messages</button>
-          </div>
-        </div>`;
-    }
     if (d.$type === 'lights') {
       return `
         <div class="form-grid" style="margin-top:10px;">
@@ -462,11 +451,6 @@
 
   function wireDeviceControls(d) {
     const id = d.guid;
-    if (d.$type === 'helloDevice') {
-      const msg = q('dcMessage'); bindDraft(id,'message',msg);
-      q('dcSetMessage').addEventListener('click', () => runAction('Set message', () => postCommand('/api/commands/set-message', { messages: { [id]: msg.value } })));
-      q('dcPrintMessages').addEventListener('click', () => runAction('Print messages', () => postCommand('/api/commands/print-messages')));
-    }
     if (d.$type === 'motionSensor') {
       const sel = q('dcObserveSenseable');
       q('dcObserveBtn')?.addEventListener('click', () => {
@@ -624,9 +608,7 @@
     const wrap = els.createDeviceFields;
     const field = (label, inner) => `<label>${esc(label)}${inner}</label>`;
     const input = (id, type='text', attrs='') => `<input id="${id}" class="input" type="${type}" ${attrs}>`;
-    if (type === 'helloDevice') {
-      wrap.innerHTML = field('Message', input('cdMessage','text','value="Hello from admin panel"'));
-    } else if (type === 'lights') {
+    if (type === 'lights') {
       wrap.innerHTML = `
         ${field('Min brightness', input('cdMinB','number','min="0" max="100" value="10"'))}
         ${field('Max brightness', input('cdMaxB','number','min="0" max="100" value="100"'))}
@@ -654,8 +636,7 @@
   async function createDevice() {
     const type = els.createDeviceType.value;
     let payload;
-    if (type === 'helloDevice') payload = { $type:'helloDevice', message: q('cdMessage').value };
-    else if (type === 'lights') payload = { $type:'lights', minimumBrightness: numOrNull(q('cdMinB').value), maximumBrightness: numOrNull(q('cdMaxB').value), red: numOrNull(q('cdRed').value), green: numOrNull(q('cdGreen').value), blue: numOrNull(q('cdBlue').value) };
+    if (type === 'lights') payload = { $type:'lights', minimumBrightness: numOrNull(q('cdMinB').value), maximumBrightness: numOrNull(q('cdMaxB').value), red: numOrNull(q('cdRed').value), green: numOrNull(q('cdGreen').value), blue: numOrNull(q('cdBlue').value) };
     else if (type === 'stereoSpeaker') payload = { $type:'stereoSpeaker', layout: q('cdLayout').value, maxVolume: numOrNull(q('cdMaxVol').value) };
     else if (type === 'projector') payload = { $type:'projector' };
     else if (type === 'airConditioner') payload = { $type:'airConditioner', targetTemperature: numOrNull(q('cdTargetTemp').value) };
@@ -693,8 +674,6 @@
   // --- Commands tab ---
   const COMMANDS = [
     { id:'rename-device', label:'Rename device', endpoint:'/api/commands/rename-device', build: () => ({ deviceNames: { [val('cmdDevice')]: val('cmdName') } }) , fields:['device','name'] },
-    { id:'set-message', label:'HelloDevice: set message', endpoint:'/api/commands/set-message', build: () => ({ messages: { [val('cmdHelloDevice')]: val('cmdMessage') } }), fields:['helloDevice','message'] },
-    { id:'print-messages', label:'HelloDevice: print all messages', endpoint:'/api/commands/print-messages', build: () => undefined, fields:[] },
     { id:'set-lights-rgb', label:'Lights: set RGB', endpoint:'/api/commands/set-lights-rgb', build: () => ({ lights: selectedMulti('cmdLights'), red:numOrNull(val('cmdRed')), green:numOrNull(val('cmdGreen')), blue:numOrNull(val('cmdBlue')) }), fields:['lights','rgb'] },
     { id:'set-lights-brightness', label:'Lights: set brightness', endpoint:'/api/commands/set-lights-brightness', build: () => ({ lights: selectedMulti('cmdLights'), brightness: Number(val('cmdBrightness')) }), fields:['lights','brightness'] },
     { id:'set-max-volume', label:'StereoSpeaker: set max volume', endpoint:'/api/commands/set-max-volume', build: () => ({ speakers: selectedMulti('cmdSpeakers'), maxVolume: Number(val('cmdMaxVolume')) }), fields:['speakers','maxVolume'] },
@@ -721,7 +700,7 @@
     if (active && els.commandFields.contains(active)) return;
     const cmd = COMMANDS.find(c => c.id === els.commandSelect.value) || COMMANDS[0];
     if (!cmd) return;
-    const hasDynamic = cmd.fields.some(f => ['device','helloDevice','lights','speakers','projectors','acs','seat','door'].includes(f));
+    const hasDynamic = cmd.fields.some(f => ['device','lights','speakers','projectors','acs','seat','door'].includes(f));
     if (!hasDynamic) return;
 
     const snapshot = captureFormState(els.commandFields);
@@ -770,8 +749,6 @@
     for (const f of cmd.fields) {
       if (f==='device') html += single('cmdDevice','Device',devices,d=>`${deviceTypeLabel(d.$type)} - ${d.name||shortGuid(d.guid)}`);
       if (f==='name') html += text('cmdName','New name');
-      if (f==='helloDevice') html += single('cmdHelloDevice','HelloDevice',byType('helloDevice'),d=>d.name||d.guid);
-      if (f==='message') html += text('cmdMessage','Message');
       if (f==='lights') html += multi('cmdLights','Lights',byType('lights'),d=>d.name||d.guid);
       if (f==='rgb') html += `${num('cmdRed','Red (0-255)','min="0" max="255"')}${num('cmdGreen','Green (0-255)','min="0" max="255"')}${num('cmdBlue','Blue (0-255)','min="0" max="255"')}<div class="help span-2">Leave a channel blank to keep it unchanged.</div>`;
       if (f==='brightness') html += num('cmdBrightness','Brightness (0-100)','min="0" max="100" value="50"');
@@ -1168,7 +1145,6 @@
       const a = btn.dataset.action;
       if (a === 'refresh') return runAction('Refresh', async () => { await Promise.all([loadSnapshot(), loadShow(), loadLogs()]); });
       if (a === 'rebalance') return runAction('Rebalance speakers', () => postCommand('/api/commands/rebalance-speakers'));
-      if (a === 'print-messages') return runAction('Print messages', () => postCommand('/api/commands/print-messages'));
       if (a === 'show-start') return runAction('Start show', () => apiFetch('/api/show/start', {method:'POST'}));
       if (a === 'show-end') return runAction('End show', () => apiFetch('/api/show/end', {method:'POST'}));
     }));

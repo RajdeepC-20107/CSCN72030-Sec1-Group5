@@ -109,7 +109,16 @@ if (!app.Environment.IsDevelopment())
 
 // Serve the local test client from wwwroot.
 app.UseDefaultFiles();   // maps "/" to "/index.html"
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        // Local admin panel: avoid stale JS/CSS after rebuilds.
+        ctx.Context.Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+        ctx.Context.Response.Headers.Pragma = "no-cache";
+        ctx.Context.Response.Headers.Expires = "0";
+    }
+});
 
 app.MapHub<ScadaHub>("/hub");
 
