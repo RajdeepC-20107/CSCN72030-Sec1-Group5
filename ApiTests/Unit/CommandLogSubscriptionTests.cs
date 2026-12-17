@@ -23,13 +23,14 @@ public sealed class CommandLogSubscriptionTests
         // Arrange
         EventLogQueue queue = new();
         EventLogService service = new(queue, new TestLogger<EventLogService>());
+        CommandBus bus = new();
         DeviceRegistry registry = new();
         HelloDevice device = new();
         registry.Subscribe(device);
-        using CommandLogSubscription subscription = new(service);
+        using CommandLogSubscription subscription = new(bus, service);
 
         // Act
-        CommandBus.Publish(
+        bus.PublishCommand(
             new SetHelloDeviceCommand(),
             new SetHelloDeviceCommandArgs([(device, "first")]),
             registry);
@@ -49,14 +50,15 @@ public sealed class CommandLogSubscriptionTests
         // Arrange
         EventLogQueue queue = new();
         EventLogService service = new(queue, new TestLogger<EventLogService>());
+        CommandBus bus = new();
         DeviceRegistry registry = new();
         HelloDevice device = new();
         registry.Subscribe(device);
-        CommandLogSubscription subscription = new(service);
+        CommandLogSubscription subscription = new(bus, service);
         subscription.Dispose();
 
         // Act
-        CommandBus.Publish(
+        bus.PublishCommand(
             new SetHelloDeviceCommand(),
             new SetHelloDeviceCommandArgs([(device, "second")]),
             registry);

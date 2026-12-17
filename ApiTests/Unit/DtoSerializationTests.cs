@@ -147,14 +147,14 @@ public sealed class DtoSerializationTests
 
     /// <summary>
     /// Creating a state DTO from a StereoSpeaker should map its position,
-    /// volume limits, balance, equalizer bands, and status.
+    /// focus, volume limits, balance, equalizer bands, and status.
     /// </summary>
     [TestMethod]
     public void DeviceStateDtoFactory_MapsStereoSpeakers()
     {
         // Arrange
         const double expectedMaxVolume = 70;
-        StereoSpeaker device = new(StereoSpeaker.SpeakerPosition.Center)
+        StereoSpeaker device = new(SpeakerPlacements.Center)
         {
             Name = "speaker",
             MaxVolume = expectedMaxVolume
@@ -168,7 +168,8 @@ public sealed class DtoSerializationTests
         StereoSpeakerStateDto speaker = (StereoSpeakerStateDto)dto; //Used in assert
         Assert.AreEqual(device.Guid, speaker.Guid);
         Assert.AreEqual("speaker", speaker.Name);
-        Assert.AreEqual("Center", speaker.Position);
+        Assert.AreEqual(SpeakerPlacements.Center.Position, speaker.Position);
+        Assert.AreEqual(SpeakerPlacements.Center.Focus, speaker.FocusPosition);
         Assert.AreEqual(device.Volume, speaker.Volume);
         Assert.AreEqual(expectedMaxVolume, speaker.MaxVolume);
         Assert.AreEqual(device.Balance, speaker.Balance);
@@ -259,6 +260,10 @@ public sealed class DtoSerializationTests
         {
             File.WriteAllText(path, "2026-11-16T19:00:00,5,seats,Ok\n");
             MotionSensor device = new(path) { Name = "motion sensor" };
+            // Sensor only reports occupancy for seats it observes.
+            device.Observe(new Seat(new Position3D(0, 0, 0))); // seat 1
+            device.Observe(new Seat(new Position3D(1, 0, 0))); // seat 2
+            device.Observe(new Seat(new Position3D(2, 0, 0))); // seat 3
             device.Read();
 
             // Act
@@ -322,14 +327,15 @@ public sealed class DtoSerializationTests
                 "Ok",
                 null),
             new StereoSpeakerStateDto(
-                Guid.NewGuid(), "speaker", "Center", 10, 70, 0, [0, 0, 0, 0, 0], "Ok", null),
+                Guid.NewGuid(), "speaker", new Position3D(0, 0, 0), new Position3D(1, 0, 0), 10, 70, 0, [0, 0, 0, 0, 0], "Ok", null),
             new ProjectorStateDto(
                 Guid.NewGuid(), "projector", true, 80, 85, 50, 0, 0, "Ok", null),
             new AirConditionerStateDto(
                 Guid.NewGuid(), "air conditioner", 22, 19, "Cool", "Ok", null),
             new MotionSensorStateDto(
-                Guid.NewGuid(), "motion sensor", [1, 3], "Ok", null)
-        ]);
+                Guid.NewGuid(), "motion sensor", [1, 3], [], "Ok", null)
+        ],
+        []);
         const int expectedDeviceCount = 6;
 
         // Act
@@ -360,7 +366,6 @@ public sealed class DtoSerializationTests
         const double expectedBrightness = 65;
         const double expectedTargetBrightness = 70;
         const string expectedStatus = "Ok";
-        const string expectedSpeakerPosition = "Center";
         const double expectedSpeakerMaxVolume = 70;
         const double expectedProjectorTargetBrightness = 85;
         const double expectedTargetTemperature = 19;
@@ -391,7 +396,7 @@ public sealed class DtoSerializationTests
                 expectedStatus,
                 null),
             new StereoSpeakerStateDto(
-                speakerGuid, "speaker", expectedSpeakerPosition, 10,
+                speakerGuid, "speaker", new Position3D(-1, -5, 1.5), new Position3D(1.5, 0, 0), 10,
                 expectedSpeakerMaxVolume, 0, [0, 0, 0, 0, 0], expectedStatus, null),
             new ProjectorStateDto(
                 projectorGuid, "projector", true, 80,
@@ -400,8 +405,9 @@ public sealed class DtoSerializationTests
                 airConditionerGuid, "air conditioner", 22,
                 expectedTargetTemperature, expectedMode, expectedStatus, null),
             new MotionSensorStateDto(
-                motionSensorGuid, "motion sensor", expectedSeats, expectedStatus, null)
-        ]);
+                motionSensorGuid, "motion sensor", expectedSeats, [], expectedStatus, null)
+        ],
+        []);
 
         // Act
         string json = JsonSerializer.Serialize(snapshot, JsonOptions);
@@ -433,7 +439,8 @@ public sealed class DtoSerializationTests
         // The third device round-trips as the StereoSpeaker DTO.
         StereoSpeakerStateDto speaker = (StereoSpeakerStateDto)result.Devices[2]; //Used in assert
         Assert.AreEqual(speakerGuid, speaker.Guid);
-        Assert.AreEqual(expectedSpeakerPosition, speaker.Position);
+        Assert.AreEqual(new Position3D(-1, -5, 1.5), speaker.Position);
+        Assert.AreEqual(new Position3D(1.5, 0, 0), speaker.FocusPosition);
         Assert.AreEqual(expectedSpeakerMaxVolume, speaker.MaxVolume);
 
         // The fourth device round-trips as the Projector DTO.
@@ -468,7 +475,7 @@ public sealed class DtoSerializationTests
         const double expectedTargetTemperature = 19;
         string helloJson = """{"requestId":"h","payload":{"$type":"helloDevice","message":"hi"}}""";
         string lightsJson = """{"requestId":"l","payload":{"$type":"lights","red":1}}""";
-        string speakerJson = """{"requestId":"s","payload":{"$type":"stereoSpeaker","position":"Center","maxVolume":70}}""";
+        string speakerJson = """{"requestId":"s","payload":{"$type":"stereoSpeaker","layout":"Center","maxVolume":70}}""";
         string projectorJson = """{"requestId":"p","payload":{"$type":"projector"}}""";
         string airConditionerJson = """{"requestId":"a","payload":{"$type":"airConditioner","targetTemperature":19}}""";
         string motionSensorJson = """{"requestId":"m","payload":{"$type":"motionSensor"}}""";
@@ -492,7 +499,7 @@ public sealed class DtoSerializationTests
         Assert.IsTrue(lights!.Payload is CreateLightsPayload);
         Assert.AreEqual(ExpectedRed, ((CreateLightsPayload)lights.Payload!).Red);
         Assert.IsTrue(speaker!.Payload is CreateStereoSpeakerPayload);
-        Assert.AreEqual("Center", ((CreateStereoSpeakerPayload)speaker.Payload!).Position);
+        Assert.AreEqual("Center", ((CreateStereoSpeakerPayload)speaker.Payload!).Layout);
         Assert.AreEqual(expectedMaxVolume, ((CreateStereoSpeakerPayload)speaker.Payload!).MaxVolume);
         Assert.IsTrue(projector!.Payload is CreateProjectorPayload);
         Assert.IsTrue(airConditioner!.Payload is CreateAirConditionerPayload);
@@ -540,6 +547,60 @@ public sealed class DtoSerializationTests
             Assert.AreEqual(expectedType, payload.GetType());
             Assert.AreEqual(expectedGuid, payload.Guid);
         }
+    }
+
+    /// <summary>
+    /// Serializing a device snapshot should include motion-senseables and round-trip.
+    /// </summary>
+    [TestMethod]
+    public void DeviceSnapshotDto_RoundTripsWithMotionSenseables()
+    {
+        // Arrange
+        DeviceSnapshotDto snapshot = new(2,
+            [new HelloDeviceStateDto(Guid.NewGuid(), "d", "hi")],
+            [
+                new SeatStateDto(Guid.NewGuid(), new Position3D(1,2,3), true, 0),
+                new EntranceDoorStateDto(Guid.NewGuid(), false, 4)
+            ]);
+
+        // Act
+        string json = JsonSerializer.Serialize(snapshot, JsonOptions);
+        DeviceSnapshotDto? roundTripped = JsonSerializer.Deserialize<DeviceSnapshotDto>(json, JsonOptions);
+
+        // Assert
+        using JsonDocument document = JsonDocument.Parse(json);
+        JsonElement root = document.RootElement;
+        Assert.IsTrue(root.TryGetProperty("motionSenseables", out JsonElement senseables));
+        Assert.AreEqual(2, senseables.GetArrayLength());
+        Assert.AreEqual("seat", senseables[0].GetProperty("$type").GetString());
+        Assert.AreEqual("entranceDoor", senseables[1].GetProperty("$type").GetString());
+        Assert.IsNotNull(roundTripped);
+        Assert.HasCount(1, roundTripped.Devices);
+        Assert.HasCount(2, roundTripped.MotionSenseables);
+        Assert.IsInstanceOfType<SeatStateDto>(roundTripped.MotionSenseables[0]);
+        Assert.IsInstanceOfType<EntranceDoorStateDto>(roundTripped.MotionSenseables[1]);
+    }
+
+    /// <summary>
+    /// Create/remove motion-senseable request payloads should deserialize by $type.
+    /// </summary>
+    [TestMethod]
+    public void MotionSenseableRequestPayloads_DeserializeByDiscriminator()
+    {
+        // Arrange
+        const string createSeat = "{\"requestId\":\"r\",\"payload\":{\"$type\":\"seat\",\"position\":{\"x\":1,\"y\":2,\"z\":3}}}";
+        const string createDoor = "{\"requestId\":\"r\",\"payload\":{\"$type\":\"entranceDoor\",\"opened\":true}}";
+        const string removeSeat = "{\"requestId\":\"r\",\"payload\":{\"$type\":\"seat\",\"guid\":\"00000000-0000-0000-0000-000000000001\"}}";
+
+        // Act
+        var createSeatReq = JsonSerializer.Deserialize<SCADAHMI_API.Contracts.Requests.CreateMotionSenseable.CreateMotionSenseableRequest>(createSeat, JsonOptions);
+        var createDoorReq = JsonSerializer.Deserialize<SCADAHMI_API.Contracts.Requests.CreateMotionSenseable.CreateMotionSenseableRequest>(createDoor, JsonOptions);
+        var removeReq = JsonSerializer.Deserialize<SCADAHMI_API.Contracts.Requests.RemoveMotionSenseable.RemoveMotionSenseableRequest>(removeSeat, JsonOptions);
+
+        // Assert
+        Assert.IsInstanceOfType<SCADAHMI_API.Contracts.Requests.CreateMotionSenseable.CreateSeatPayload>(createSeatReq!.Payload);
+        Assert.IsInstanceOfType<SCADAHMI_API.Contracts.Requests.CreateMotionSenseable.CreateEntranceDoorPayload>(createDoorReq!.Payload);
+        Assert.IsInstanceOfType<SCADAHMI_API.Contracts.Requests.RemoveMotionSenseable.RemoveSeatPayload>(removeReq!.Payload);
     }
 
     /// <summary>

@@ -362,7 +362,7 @@ public sealed class CommandsEndpointTests : ApiTestBase
         const double volumeBefore = 80;
         Guid deviceGuid = await CreateDeviceAsync(
             "cmd-max-volume-create",
-            """{"$type":"stereoSpeaker","position":"Center"}"""); //Used in assert
+            """{"$type":"stereoSpeaker","layout":"Center"}"""); //Used in assert
         HttpResponseMessage volumeResponse = await PostJsonAsync( //Used in assert
             "/api/commands/set-volume",
             $$$"""
@@ -415,7 +415,7 @@ public sealed class CommandsEndpointTests : ApiTestBase
         const double expectedMaxVolume = 40;
         Guid deviceGuid = await CreateDeviceAsync(
             "cmd-volume-create",
-            """{"$type":"stereoSpeaker","position":"Center","maxVolume":40}"""); //Used in assert
+            """{"$type":"stereoSpeaker","layout":"Center","maxVolume":40}"""); //Used in assert
         int versionBefore = (await GetSnapshotAsync()).Version; //Used in assert
         int expectedVersion = versionBefore + 1;
         string json = $$$"""
@@ -452,7 +452,7 @@ public sealed class CommandsEndpointTests : ApiTestBase
         // Arrange
         Guid deviceGuid = await CreateDeviceAsync(
             "cmd-volume-negative-create",
-            """{"$type":"stereoSpeaker","position":"Center"}"""); //Used in assert
+            """{"$type":"stereoSpeaker","layout":"Center"}"""); //Used in assert
         int versionBefore = (await GetSnapshotAsync()).Version; //Used in assert
         string json = $$$"""
             {
@@ -697,6 +697,125 @@ public sealed class CommandsEndpointTests : ApiTestBase
     }
 
     /// <summary>
+    /// Posting a set-seat-occupied command should update the seat and bump the version.
+    /// </summary>
+    [TestMethod]
+    public async Task SetSeatOccupied_UpdatesSeatAndBumpsVersion()
+    {
+        // Arrange
+        Guid seatGuid = await CreateSeatAsync("cmd-seat-create");
+        int versionBefore = (await GetSnapshotAsync()).Version;
+        string json = $$"""
+            {
+              "requestId": "cmd-seat",
+              "payload": { "seats": { "{{seatGuid}}": true } }
+            }
+            """;
+
+        // Act
+        HttpResponseMessage response = await PostJsonAsync("/api/commands/set-seat-occupied", json);
+        DeviceSnapshotDto snapshot = await GetSnapshotAsync();
+
+        // Assert
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        Assert.AreEqual(versionBefore + 1, snapshot.Version);
+        SeatStateDto seat = (SeatStateDto)snapshot.MotionSenseables.Single(s => s.Guid == seatGuid);
+        Assert.IsTrue(seat.SeatedOn);
+    }
+
+    /// <summary>
+    /// Posting a set-door-open command should update the door and bump the version.
+    /// </summary>
+    [TestMethod]
+    public async Task SetEntranceDoorOpen_UpdatesDoorAndBumpsVersion()
+    {
+        // Arrange
+        Guid doorGuid = await CreateEntranceDoorAsync("cmd-door-create");
+        int versionBefore = (await GetSnapshotAsync()).Version;
+        string json = $$"""
+            {
+              "requestId": "cmd-door",
+              "payload": { "doors": { "{{doorGuid}}": true } }
+            }
+            """;
+
+        // Act
+        HttpResponseMessage response = await PostJsonAsync("/api/commands/set-door-open", json);
+        DeviceSnapshotDto snapshot = await GetSnapshotAsync();
+
+        // Assert
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        Assert.AreEqual(versionBefore + 1, snapshot.Version);
+        EntranceDoorStateDto door = (EntranceDoorStateDto)snapshot.MotionSenseables.Single(s => s.Guid == doorGuid);
+        Assert.IsTrue(door.Opened);
+        Assert.AreEqual(1, door.ChangeCount);
+    }
+
+    /// <summary>
+    /// Posting set-seat-occupied with an empty payload should return 400.
+    /// </summary>
+    [TestMethod]
+    public async Task SetSeatOccupied_EmptyPayload_ReturnsBadRequest()
+    {
+        string json = """{"requestId":"cmd-seat-empty","payload":{"seats":{}}}""";
+        HttpResponseMessage response = await PostJsonAsync("/api/commands/set-seat-occupied", json);
+        Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    /// <summary>
+    /// When a seat is observed by a motion sensor, a manual seat-occupied command
+    /// during a playing show should trigger motion behavior (lights raise).
+    /// </summary>
+    [TestMethod]
+    public async Task SetSeatOccupied_ObservedBySensorDuringShow_RaisesLights()
+    {
+        // Arrange
+        Guid lightsGuid = await CreateLightsDeviceAsync("cmd-motion-lights");
+        Guid sensorGuid = await CreateMotionSensorAsync("cmd-motion-sensor");
+        Guid seatGuid = await CreateSeatAsync("cmd-motion-seat");
+        await PostJsonAsync("/api/motionsenseable/observe",
+            "{" + $"\"requestId\":\"obs\",\"sensorGuid\":\"{sensorGuid}\",\"senseableGuid\":\"{seatGuid}\"" + "}");
+        await PostJsonAsync("/api/show/start", """{"requestId":"start"}""");
+
+        // Act
+        HttpResponseMessage response = await PostJsonAsync("/api/commands/set-seat-occupied",
+            "{" + $"\"requestId\":\"seat\",\"payload\":{{\"seats\":{{\"{seatGuid}\":true}}}}" + "}");
+        DeviceSnapshotDto snapshot = await GetSnapshotAsync();
+
+        // Assert
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        LightsStateDto lights = DeviceOfType<LightsStateDto>(snapshot, lightsGuid);
+        Assert.AreEqual(SCADAHMI_Project.LightsManager.MOTION_LEVEL, lights.TargetBrightness);
+    }
+
+    /// <summary>
+    /// When a seat is not observed by any sensor, a manual seat-occupied command
+    /// should not trigger motion behavior.
+    /// </summary>
+    [TestMethod]
+    public async Task SetSeatOccupied_NotObserved_DoesNotTriggerMotionBehavior()
+    {
+        // Arrange
+        Guid lightsGuid = await CreateLightsDeviceAsync("cmd-unobserved-lights");
+        Guid seatGuid = await CreateSeatAsync("cmd-unobserved-seat");
+        await PostJsonAsync("/api/show/start", """{"requestId":"start"}""");
+        // After show start lights are dimmed.
+        DeviceSnapshotDto dimmed = await GetSnapshotAsync();
+        double dimLevel = DeviceOfType<LightsStateDto>(dimmed, lightsGuid).TargetBrightness;
+
+        // Act
+        HttpResponseMessage response = await PostJsonAsync("/api/commands/set-seat-occupied",
+            "{" + $"\"requestId\":\"seat\",\"payload\":{{\"seats\":{{\"{seatGuid}\":true}}}}" + "}");
+        DeviceSnapshotDto snapshot = await GetSnapshotAsync();
+
+        // Assert
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        LightsStateDto lights = DeviceOfType<LightsStateDto>(snapshot, lightsGuid);
+        Assert.AreEqual(dimLevel, lights.TargetBrightness);
+        Assert.AreEqual(SCADAHMI_Project.LightsManager.DIM_LEVEL, lights.TargetBrightness);
+    }
+
+    /// <summary>
     /// Posting a new command with only an unknown GUID should still succeed
     /// without changing the version.
     /// </summary>
@@ -734,4 +853,40 @@ public sealed class CommandsEndpointTests : ApiTestBase
     private static T DeviceOfType<T>(DeviceSnapshotDto snapshot, Guid deviceGuid)
         where T : DeviceStateDto =>
         (T)snapshot.Devices.Single(entry => entry.Guid == deviceGuid);
+
+    private async Task<Guid> CreateSeatAsync(string requestId)
+    {
+        HttpResponseMessage response = await PostJsonAsync("/api/motionsenseable/create", $$"""
+            {
+              "requestId": {{JsonSerializer.Serialize(requestId)}},
+              "payload": { "$type": "seat", "position": { "x": 0, "y": 0, "z": 0 } }
+            }
+            """);
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        return (await ReadJsonAsync(response)).GetProperty("data").GetProperty("guid").GetGuid();
+    }
+
+    private async Task<Guid> CreateEntranceDoorAsync(string requestId)
+    {
+        HttpResponseMessage response = await PostJsonAsync("/api/motionsenseable/create", $$"""
+            {
+              "requestId": {{JsonSerializer.Serialize(requestId)}},
+              "payload": { "$type": "entranceDoor", "opened": false }
+            }
+            """);
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        return (await ReadJsonAsync(response)).GetProperty("data").GetProperty("guid").GetGuid();
+    }
+
+    private async Task<Guid> CreateMotionSensorAsync(string requestId)
+    {
+        HttpResponseMessage response = await PostJsonAsync("/api/devices/create", $$"""
+            {
+              "requestId": {{JsonSerializer.Serialize(requestId)}},
+              "payload": { "$type": "motionSensor" }
+            }
+            """);
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        return (await ReadJsonAsync(response)).GetProperty("data").GetProperty("guid").GetGuid();
+    }
 }

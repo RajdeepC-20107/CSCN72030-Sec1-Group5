@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using ApiTests.Support;
 using SCADAHMI_API.Contracts.DTOs;
+using SCADAHMI_Project;
 
 namespace ApiTests.Integration;
 
@@ -137,21 +138,20 @@ public sealed class DevicesEndpointTests : ApiTestBase
     }
 
     /// <summary>
-    /// Creating a StereoSpeaker with null position and max volume should
+    /// Creating a StereoSpeaker with null layout and max volume should
     /// return the device defaults.
     /// </summary>
     [TestMethod]
     public async Task Create_StereoSpeakerWithNulls_UsesTheDeviceDefaults()
     {
         // Arrange
-        const string expectedPosition = "FrontLeft";
         const double expectedMaxVolume = 100;
         string json = """
             {
               "requestId": "create-speaker-nulls",
               "payload": {
                 "$type": "stereoSpeaker",
-                "position": null,
+                "layout": null,
                 "maxVolume": null
               }
             }
@@ -165,27 +165,28 @@ public sealed class DevicesEndpointTests : ApiTestBase
         Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
         JsonElement data = (await ReadJsonAsync(response)).GetProperty("data"); //Used in assert
         Assert.AreEqual("stereoSpeaker", data.GetProperty("$type").GetString());
-        Assert.AreEqual(expectedPosition, data.GetProperty("position").GetString());
+        Assert.AreEqual(SpeakerPlacements.FrontLeft.Position.X, data.GetProperty("position").GetProperty("x").GetDouble());
+        Assert.AreEqual(SpeakerPlacements.FrontLeft.Position.Y, data.GetProperty("position").GetProperty("y").GetDouble());
+        Assert.AreEqual(SpeakerPlacements.FrontLeft.Position.Z, data.GetProperty("position").GetProperty("z").GetDouble());
         Assert.AreEqual(expectedMaxVolume, data.GetProperty("maxVolume").GetDouble());
         Assert.AreEqual(0, data.GetProperty("volume").GetDouble());
     }
 
     /// <summary>
-    /// Creating a StereoSpeaker with a position and max volume should return
+    /// Creating a StereoSpeaker with a layout and max volume should return
     /// those values with the device defaults for the sampled state.
     /// </summary>
     [TestMethod]
     public async Task Create_StereoSpeakerWithValues_AppliesThem()
     {
         // Arrange
-        const string expectedPosition = "Center";
         const double expectedMaxVolume = 50;
         string json = """
             {
               "requestId": "create-speaker-values",
               "payload": {
                 "$type": "stereoSpeaker",
-                "position": "Center",
+                "layout": "Center",
                 "maxVolume": 50
               }
             }
@@ -200,7 +201,8 @@ public sealed class DevicesEndpointTests : ApiTestBase
         JsonElement data = (await ReadJsonAsync(response)).GetProperty("data"); //Used in assert
         Assert.AreEqual("stereoSpeaker", data.GetProperty("$type").GetString());
         Assert.AreEqual("StereoSpeaker", data.GetProperty("name").GetString());
-        Assert.AreEqual(expectedPosition, data.GetProperty("position").GetString());
+        Assert.AreEqual(SpeakerPlacements.Center.Position.X, data.GetProperty("position").GetProperty("x").GetDouble());
+        Assert.AreEqual(SpeakerPlacements.Center.Focus.X, data.GetProperty("focusPosition").GetProperty("x").GetDouble());
         Assert.AreEqual(expectedMaxVolume, data.GetProperty("maxVolume").GetDouble());
         Assert.AreEqual(0, data.GetProperty("volume").GetDouble());
         Assert.IsFalse(data.TryGetProperty("lastReading", out _));
@@ -353,15 +355,15 @@ public sealed class DevicesEndpointTests : ApiTestBase
     }
 
     /// <summary>
-    /// Creating a StereoSpeaker with a position that is not exactly one of the
-    /// defined names should return 400.
+    /// Creating a StereoSpeaker with a layout that is not one of the known
+    /// layouts should return 400.
     /// </summary>
-    /// <param name="position">The rejected position text.</param>
+    /// <param name="layout">The rejected layout name.</param>
     [TestMethod]
     [DataRow("Middle")]
     [DataRow("FrontLeft,Center")]
     [DataRow("1")]
-    public async Task Create_StereoSpeakerWithInvalidPosition_ReturnsBadRequest(string position)
+    public async Task Create_StereoSpeakerWithInvalidLayout_ReturnsBadRequest(string layout)
     {
         // Arrange
         string json = $$$"""
@@ -369,7 +371,7 @@ public sealed class DevicesEndpointTests : ApiTestBase
               "requestId": "create-speaker-invalid",
               "payload": {
                 "$type": "stereoSpeaker",
-                "position": {{{JsonSerializer.Serialize(position)}}}
+                "layout": {{{JsonSerializer.Serialize(layout)}}}
               }
             }
             """;
@@ -451,7 +453,7 @@ public sealed class DevicesEndpointTests : ApiTestBase
     /// <param name="createPayload">The JSON payload used to create it.</param>
     [TestMethod]
     [DataRow("lights", """{"$type":"lights"}""")]
-    [DataRow("stereoSpeaker", """{"$type":"stereoSpeaker","position":"Center"}""")]
+    [DataRow("stereoSpeaker", """{"$type":"stereoSpeaker","layout":"Center"}""")]
     [DataRow("projector", """{"$type":"projector"}""")]
     [DataRow("airConditioner", """{"$type":"airConditioner","targetTemperature":19}""")]
     [DataRow("motionSensor", """{"$type":"motionSensor"}""")]

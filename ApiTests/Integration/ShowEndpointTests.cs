@@ -65,7 +65,7 @@ public sealed class ShowEndpointTests : ApiTestBase
         // The light was dimmed to the automatic level.
         LightsStateDto lights = //Used in assert
             (LightsStateDto)snapshot.Devices.Single(entry => entry.Guid == deviceGuid);
-        Assert.AreEqual(LightingAutomation.DIM_LEVEL, lights.TargetBrightness);
+        Assert.AreEqual(LightsManager.DIM_LEVEL, lights.TargetBrightness);
         Assert.IsTrue(lights.IsDimmed);
     }
 

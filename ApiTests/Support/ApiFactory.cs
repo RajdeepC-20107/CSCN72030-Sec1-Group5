@@ -34,7 +34,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                     $"Data Source={databasePath};Pooling=False",
                 // Keep the one-second device poller out of API tests so
                 // snapshots and registry versions are deterministic.
-                ["DevicePoller:Enabled"] = "false"
+                ["Polling:DataFileDevices:Enabled"] = "false"
             });
         });
 

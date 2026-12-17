@@ -21,7 +21,7 @@ public sealed class MotionSenseableCommandTests
         int versionBefore = senseables.Version;
 
         // Act
-        CommandBus.Publish(
+        new CommandBus().PublishCommand(
             new SetSeatOccupiedCommand(),
             new SetSeatOccupiedCommandArgs([(seat, true)]),
             senseables,
@@ -45,7 +45,7 @@ public sealed class MotionSenseableCommandTests
         int versionBefore = senseables.Version;
 
         // Act
-        CommandBus.Publish(
+        new CommandBus().PublishCommand(
             new SetSeatOccupiedCommand(),
             new SetSeatOccupiedCommandArgs([(seat, false)]),
             senseables,
@@ -69,7 +69,7 @@ public sealed class MotionSenseableCommandTests
         int versionBefore = senseables.Version;
 
         // Act
-        CommandBus.Publish(
+        new CommandBus().PublishCommand(
             new SetEntranceDoorOpenCommand(),
             new SetEntranceDoorOpenCommandArgs([(door, true)]),
             senseables,

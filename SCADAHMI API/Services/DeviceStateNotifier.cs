@@ -11,12 +11,13 @@ namespace SCADAHMI_API.Services;
 /// </summary>
 public sealed class DeviceStateNotifier(
     IHubContext<ScadaHub, IDeviceClient> hubs,
+    SharedRegistry registry,
     ILogger<DeviceStateNotifier> logger)
 {
     /// <summary>
     /// Monotonic snapshot revision for the combined state snapshot.
     /// </summary>
-    public int Version => StateRevision.Shared.Current;
+    public int Version => registry.Version;
 
     /// <summary>
     /// Builds a snapshot and pushes it to every connected client.

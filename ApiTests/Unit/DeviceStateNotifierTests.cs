@@ -26,23 +26,25 @@ public sealed class DeviceStateNotifierTests
     public async Task PublishAsync_SendsTheSnapshotToAllClients()
     {
         // Arrange
-        DeviceRegistry registry = new();
+        SharedRegistry state = new();
+        DeviceRegistry registry = state.Devices;
+        MotionSenseableRegistry motionSenseables = state.MotionSenseables;
         registry.Subscribe(new HelloDevice());
-        int version = registry.Version;
+        int version = state.Version;
 
         Mock<IDeviceClient> client = new();
         client.Setup(c => c.DevicesChanged(It.IsAny<DeviceSnapshotDto>()))
             .Returns(Task.CompletedTask);
         Mock<IHubContext<ScadaHub, IDeviceClient>> hub = CreateHub(client);
 
-        DeviceStateNotifier notifier = new(hub.Object, new TestLogger<DeviceStateNotifier>());
+        DeviceStateNotifier notifier = new(hub.Object, state, new TestLogger<DeviceStateNotifier>());
 
         // Act
-        await notifier.PublishAsync(registry, version);
+        await notifier.PublishAsync(registry, motionSenseables, version);
 
         // Assert
         client.Verify(c => c.DevicesChanged(It.Is<DeviceSnapshotDto>(
-            snapshot => snapshot.Version == version && snapshot.Devices.Count == 1)),
+            snapshot => snapshot.Version == version && snapshot.Devices.Count == 1 && snapshot.MotionSenseables.Count == 0)),
             Times.Once);
     }
 
@@ -54,7 +56,9 @@ public sealed class DeviceStateNotifierTests
     public async Task PublishAsync_BroadcastFailure_IsLoggedNotThrown()
     {
         // Arrange
-        DeviceRegistry registry = new();
+        SharedRegistry state = new();
+        DeviceRegistry registry = state.Devices;
+        MotionSenseableRegistry motionSenseables = state.MotionSenseables;
         registry.Subscribe(new HelloDevice());
         InvalidOperationException expectedException = new("client is gone");
 
@@ -64,10 +68,10 @@ public sealed class DeviceStateNotifierTests
         Mock<IHubContext<ScadaHub, IDeviceClient>> hub = CreateHub(client);
 
         TestLogger<DeviceStateNotifier> logger = new();
-        DeviceStateNotifier notifier = new(hub.Object, logger);
+        DeviceStateNotifier notifier = new(hub.Object, state, logger);
 
         // Act
-        await notifier.PublishAsync(registry, registry.Version);
+        await notifier.PublishAsync(registry, motionSenseables, state.Version);
 
         // Assert
         Assert.IsTrue(logger.Entries.Any(entry =>

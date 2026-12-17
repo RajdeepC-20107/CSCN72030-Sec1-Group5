@@ -4,6 +4,7 @@ using SCADAHMI_API.Contracts.DTOs;
 using SCADAHMI_API.Contracts.Hubs;
 using SCADAHMI_API.Hubs;
 using SCADAHMI_Project;
+using SCADAHMI_API.Services;
 
 namespace ApiTests.Unit;
 
@@ -24,9 +25,10 @@ public sealed class ScadaHubTests
     {
         // Arrange
         int expectedDeviceCount = 1;
-        DeviceRegistry registry = new();
+        SharedRegistry state = new();
+        DeviceRegistry registry = state.Devices;
+        MotionSenseableRegistry motionSenseables = state.MotionSenseables;
         registry.Subscribe(new HelloDevice());
-        int expectedVersion = registry.Version;
 
         Mock<IDeviceClient> caller = new(); //Used in assert
         caller.Setup(c => c.DevicesChanged(It.IsAny<DeviceSnapshotDto>()))
@@ -38,15 +40,21 @@ public sealed class ScadaHubTests
         clients.SetupGet(c => c.All).Returns(allClients.Object);
         clients.SetupGet(c => c.Others).Returns(otherClients.Object);
 
-        ScadaHub hub = new(registry) { Clients = clients.Object };
+        Mock<Microsoft.Extensions.Logging.ILogger<SCADAHMI_API.Services.DeviceStateNotifier>> logger = new();
+        Mock<IHubContext<ScadaHub, IDeviceClient>> hubContext = new();
+        Mock<IHubClients<IDeviceClient>> hubClients = new();
+        hubClients.SetupGet(c => c.All).Returns(Mock.Of<IDeviceClient>());
+        hubContext.SetupGet(h => h.Clients).Returns(hubClients.Object);
+        DeviceStateNotifier notifier = new(hubContext.Object, state, logger.Object);
+        ScadaHub hub = new(registry, motionSenseables, notifier) { Clients = clients.Object };
 
         // Act
         await hub.OnConnectedAsync();
 
         // Assert
         caller.Verify(c => c.DevicesChanged(It.Is<DeviceSnapshotDto>(
-            snapshot => snapshot.Version == expectedVersion &&
-                        snapshot.Devices.Count == expectedDeviceCount)),
+            snapshot => snapshot.Devices.Count == expectedDeviceCount &&
+                        snapshot.MotionSenseables.Count == 0)),
             Times.Once);
         allClients.Verify(
             c => c.DevicesChanged(It.IsAny<DeviceSnapshotDto>()),

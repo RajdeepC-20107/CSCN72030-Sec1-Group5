@@ -121,7 +121,6 @@ public sealed class MotionSensorManagerTests
         // Assert
         Assert.IsTrue(raised);
         Assert.AreEqual(expectedBrightness, lights.TargetBrightness);
-        LightsManager.ResetDoorBrightenStateForTests(registry);
     }
 
     /// <summary>
@@ -216,7 +215,6 @@ public sealed class MotionSensorManagerTests
     public async Task HandleSensedOpenDoorBrightensTemporarilyDuringShow()
     {
         // Arrange
-        LightsManager.ResetDoorBrightenStateForTests();
         DeviceRegistry registry = new();
         Lights lights = LightsManager.CreateDevice(new CreateLightsArgs(
             0, 100, null, null, null, DataFileTestHelper.WriteFile(DataFileTestHelper.ValidLines(1))), registry)!;
@@ -235,7 +233,6 @@ public sealed class MotionSensorManagerTests
         Assert.AreEqual(LightsManager.MOTION_LEVEL, lights.TargetBrightness);
         await Task.Delay(60);
         Assert.AreEqual(LightsManager.MOTION_LEVEL, lights.TargetBrightness);
-        LightsManager.ResetDoorBrightenStateForTests();
     }
 
     /// <summary>
@@ -282,7 +279,6 @@ public sealed class MotionSensorManagerTests
         // Assert
         Assert.IsTrue(first);
         Assert.IsFalse(second);
-        LightsManager.ResetDoorBrightenStateForTests(registry);
     }
 
     /// <summary>
@@ -310,7 +306,6 @@ public sealed class MotionSensorManagerTests
 
         // Assert
         Assert.IsTrue(handled);
-        LightsManager.ResetDoorBrightenStateForTests(registry);
     }
 
     /// <summary>

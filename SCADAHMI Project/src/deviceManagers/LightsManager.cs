@@ -378,28 +378,6 @@ public class LightsManager : IDeviceManager<Lights, CreateLightsArgs>
         return false;
     }
 
-    public static void ResetDoorBrightenStateForTests()
-    {
-        lock (showGate)
-        {
-            lock (doorBrightenStatesGate)
-            {
-                // ConditionalWeakTable has no clear/enumerate; tests use isolated registries.
-            }
-        }
-    }
-
-    public static void ResetDoorBrightenStateForTests(DeviceRegistry registry)
-    {
-        lock (showGate)
-        {
-            DoorBrightenState state = GetDoorBrightenState(registry);
-            state.Cts?.Cancel();
-            state.Cts?.Dispose();
-            state.Cts = null;
-            state.RestorePendingAfterShow = false;
-        }
-    }
 
     /// <summary>
     /// Sets every light to the level the rule gives it, then remembers the
