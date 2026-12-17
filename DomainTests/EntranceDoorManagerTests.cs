@@ -5,6 +5,7 @@ using SCADAHMI_Project;
 /// <summary>
 /// Test class to verify the functionality of the entrance door manager.
 /// </summary>
+[TestCategory("Unit")]
 [TestClass]
 public sealed class EntranceDoorManagerTests
 {

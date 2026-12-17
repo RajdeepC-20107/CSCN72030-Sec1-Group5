@@ -6,6 +6,7 @@ using SCADAHMI_Project;
 /// Test class to verify the functionality of the
 /// device registry.
 /// </summary>
+[TestCategory("Unit")]
 [TestClass]
 public sealed class DeviceRegistryTests
 {

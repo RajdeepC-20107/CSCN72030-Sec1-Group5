@@ -5,6 +5,7 @@ using SCADAHMI_Project;
 /// <summary>
 /// Test class to verify the functionality of the show state.
 /// </summary>
+[TestCategory("Unit")]
 [TestClass]
 public sealed class ShowStateTests
 {

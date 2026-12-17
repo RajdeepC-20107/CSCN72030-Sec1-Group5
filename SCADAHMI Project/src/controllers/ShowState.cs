@@ -80,4 +80,5 @@ public sealed class ShowState
         Ended?.Invoke(this, EventArgs.Empty);
         return true;
     }
+
 }

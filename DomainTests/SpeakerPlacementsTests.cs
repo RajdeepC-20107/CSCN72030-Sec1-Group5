@@ -5,6 +5,7 @@ using SCADAHMI_Project;
 /// <summary>
 /// Test class for the standard speaker placements.
 /// </summary>
+[TestCategory("Unit")]
 [TestClass]
 public sealed class SpeakerPlacementsTests
 {

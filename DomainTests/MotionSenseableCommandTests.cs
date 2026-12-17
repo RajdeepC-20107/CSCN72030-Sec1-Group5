@@ -5,6 +5,7 @@ using SCADAHMI_Project;
 /// <summary>
 /// Test class to verify commands for motion-senseable objects.
 /// </summary>
+[TestCategory("Unit")]
 [TestClass]
 public sealed class MotionSenseableCommandTests
 {
@@ -21,7 +22,7 @@ public sealed class MotionSenseableCommandTests
         int versionBefore = senseables.Version;
 
         // Act
-        CommandBus.Publish(
+        new CommandBus().PublishCommand(
             new SetSeatOccupiedCommand(),
             new SetSeatOccupiedCommandArgs([(seat, true)]),
             senseables,
@@ -45,7 +46,7 @@ public sealed class MotionSenseableCommandTests
         int versionBefore = senseables.Version;
 
         // Act
-        CommandBus.Publish(
+        new CommandBus().PublishCommand(
             new SetSeatOccupiedCommand(),
             new SetSeatOccupiedCommandArgs([(seat, false)]),
             senseables,
@@ -69,7 +70,7 @@ public sealed class MotionSenseableCommandTests
         int versionBefore = senseables.Version;
 
         // Act
-        CommandBus.Publish(
+        new CommandBus().PublishCommand(
             new SetEntranceDoorOpenCommand(),
             new SetEntranceDoorOpenCommandArgs([(door, true)]),
             senseables,

@@ -12,17 +12,24 @@ public class MotionSenseableRegistry
     /// <summary>
     /// The global MotionSenseableRegistry singleton.
     /// </summary>
-    public static MotionSenseableRegistry Instance { get; } = new(StateRevision.Shared);
+    public static MotionSenseableRegistry Instance { get; } = new();
 
     private readonly ConcurrentDictionary<Guid, IMotionSenseable> senseables = new();
-    private readonly StateRevision revision;
+    private SharedRegistry? scope;
 
-    public MotionSenseableRegistry() : this(new StateRevision()) { }
+    public MotionSenseableRegistry() { }
 
-    public MotionSenseableRegistry(StateRevision revision)
+    internal void Bind(SharedRegistry scope)
     {
-        this.revision = revision;
+        if (this.scope is not null && !ReferenceEquals(this.scope, scope))
+        {
+            throw new InvalidOperationException("MotionSenseableRegistry is already part of a different SharedRegistry.");
+        }
+
+        this.scope = scope;
     }
+
+    private SharedRegistry Scope => scope ??= new SharedRegistry(new DeviceRegistry(), this);
 
     /// <summary>
     /// Raised whenever the registry revision advances.
@@ -32,7 +39,7 @@ public class MotionSenseableRegistry
     /// <summary>
     /// Monotonic revision of the registry; clients use it to detect changes.
     /// </summary>
-    public int Version => revision.Current;
+    public int Version => Scope.Version;
 
     /// <summary>
     /// Bumps the revision after an object or its state has changed.
@@ -40,7 +47,7 @@ public class MotionSenseableRegistry
     /// <returns>The new shared revision.</returns>
     public int MarkChanged()
     {
-        int next = revision.Next();
+        int next = Scope.Next();
         Changed?.Invoke(this, next);
         return next;
     }

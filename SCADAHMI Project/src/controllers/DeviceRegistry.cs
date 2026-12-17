@@ -12,17 +12,24 @@ public class DeviceRegistry
     /// <summary>
     /// The global DeviceRegistry singleton.
     /// </summary>
-    public static DeviceRegistry Instance { get; } = new(StateRevision.Shared);
+    public static DeviceRegistry Instance { get; } = new();
 
     private readonly ConcurrentDictionary<Guid, Device> devices = new();
-    private readonly StateRevision revision;
+    private SharedRegistry? scope;
 
-    public DeviceRegistry() : this(new StateRevision()) { }
+    public DeviceRegistry() { }
 
-    public DeviceRegistry(StateRevision revision)
+    internal void Bind(SharedRegistry scope)
     {
-        this.revision = revision;
+        if (this.scope is not null && !ReferenceEquals(this.scope, scope))
+        {
+            throw new InvalidOperationException("DeviceRegistry is already part of a different SharedRegistry.");
+        }
+
+        this.scope = scope;
     }
+
+    private SharedRegistry Scope => scope ??= new SharedRegistry(this, new MotionSenseableRegistry());
 
     /// <summary>
     /// Raised whenever the registry revision advances. Any mutation that
@@ -34,7 +41,7 @@ public class DeviceRegistry
     /// <summary>
     /// Monotonic revision of the registry; clients use it to detect changes.
     /// </summary>
-    public int Version => revision.Current;
+    public int Version => Scope.Version;
 
     /// <summary>
     /// Bumps the revision after a device or its state has changed.
@@ -42,7 +49,7 @@ public class DeviceRegistry
     /// <returns>The new shared revision.</returns>
     public int MarkChanged()
     {
-        int next = revision.Next();
+        int next = Scope.Next();
         Changed?.Invoke(this, next);
         return next;
     }

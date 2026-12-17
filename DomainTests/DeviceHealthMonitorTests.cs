@@ -2,6 +2,7 @@ namespace UnitTests;
 
 using SCADAHMI_Project;
 
+[TestCategory("Integration")]
 [TestClass]
 public sealed class DeviceHealthMonitorTests
 {

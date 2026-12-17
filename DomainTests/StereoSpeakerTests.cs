@@ -5,6 +5,7 @@ using SCADAHMI_Project;
 /// <summary>
 /// Test class for manipulating stereo speaker objects.
 /// </summary>
+[TestCategory("Unit")]
 [TestClass]
 public sealed class StereoSpeakerTests
 {

@@ -5,6 +5,7 @@ using SCADAHMI_Project;
 /// <summary>
 /// Test class for the device poller, used for data file devices.
 /// </summary>
+[TestCategory("Integration")]
 [TestClass]
 public sealed class DevicePollerTests
 {
@@ -95,7 +96,8 @@ public sealed class DevicePollerTests
             }
         }
 
-        CommandBus.CommandExecuted += Handler;
+        CommandBus bus = CommandBus.Instance;
+        bus.CommandExecuted += Handler;
 
         // Act
         try
@@ -104,7 +106,7 @@ public sealed class DevicePollerTests
         }
         finally
         {
-            CommandBus.CommandExecuted -= Handler;
+            bus.CommandExecuted -= Handler;
         }
 
         // Assert

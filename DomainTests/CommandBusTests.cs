@@ -6,6 +6,7 @@ using SCADAHMI_Project;
 /// Test class to verify the functionality of the
 /// command bus.
 /// </summary>
+[TestCategory("Unit")]
 [TestClass]
 public sealed class CommandBusTests
 {
@@ -25,7 +26,8 @@ public sealed class CommandBusTests
         string expectedMessage = "A new message!";
 
         // Act
-        CommandBus.Publish(
+        CommandBus bus = new();
+        bus.PublishCommand(
             new SetHelloDeviceCommand(),
             new SetHelloDeviceCommandArgs(
                 [(helloDevice1, expectedMessage),
@@ -53,6 +55,7 @@ public sealed class CommandBusTests
         CommandExecutedEventArgs? captured = null;
         int versionBefore = deviceRegistry.Version;
         int expectedVersion = versionBefore + 1;
+        CommandBus bus = new();
 
         /// <summary>
         /// Captures the command-executed event raised for this registry.
@@ -65,12 +68,12 @@ public sealed class CommandBusTests
             }
         }
 
-        CommandBus.CommandExecuted += Handler;
+        bus.CommandExecuted += Handler;
 
         // Act
         try
         {
-            CommandBus.Publish(
+            bus.PublishCommand(
                 new SetHelloDeviceCommand(),
                 new SetHelloDeviceCommandArgs(
                     [(helloDevice, "Event!")]
@@ -79,7 +82,7 @@ public sealed class CommandBusTests
         }
         finally
         {
-            CommandBus.CommandExecuted -= Handler;
+            bus.CommandExecuted -= Handler;
         }
 
         // Assert

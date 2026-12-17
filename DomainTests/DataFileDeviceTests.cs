@@ -6,6 +6,7 @@ using SCADAHMI_Project;
 /// Test class for testing the foundations that data file
 /// devices are built on.
 /// </summary>
+[TestCategory("Integration")]
 [TestClass]
 public sealed class DataFileDeviceTests
 {

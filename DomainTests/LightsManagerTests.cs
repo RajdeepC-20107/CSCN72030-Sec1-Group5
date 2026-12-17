@@ -6,6 +6,7 @@ using SCADAHMI_Project;
 /// Test class for the lights manager: setting a level, and the lights that
 /// follow the show (dim at the start, rise on motion, come back at the end).
 /// </summary>
+[TestCategory("Integration")]
 [TestClass]
 public sealed class LightsManagerTests
 {
@@ -190,7 +191,6 @@ public sealed class LightsManagerTests
     public async Task DoorOpenDuringShowBrightensThenDimsAfterTimer()
     {
         DeviceRegistry registry = new();
-        LightsManager.ResetDoorBrightenStateForTests(registry);
         Lights lights = NewLights(registry);
         LightsManager.SetBrightness([(lights, 40)], registry);
         ShowState show = NewShow(registry);
@@ -203,7 +203,6 @@ public sealed class LightsManagerTests
         await Task.Delay(80);
         Assert.AreEqual(LightsManager.DIM_LEVEL, lights.TargetBrightness);
         Assert.AreEqual(40, lights.LevelBeforeShow);
-        LightsManager.ResetDoorBrightenStateForTests(registry);
     }
 
     /// <summary>
@@ -213,7 +212,6 @@ public sealed class LightsManagerTests
     public async Task DoorOpenAgainResetsBrightenTimer()
     {
         DeviceRegistry registry = new();
-        LightsManager.ResetDoorBrightenStateForTests(registry);
         Lights lights = NewLights(registry);
         LightsManager.SetBrightness([(lights, 40)], registry);
         ShowState show = NewShow(registry);
@@ -227,7 +225,6 @@ public sealed class LightsManagerTests
         Assert.AreEqual(LightsManager.MOTION_LEVEL, lights.TargetBrightness); // original timer would have elapsed
         await Task.Delay(50);
         Assert.AreEqual(LightsManager.DIM_LEVEL, lights.TargetBrightness);
-        LightsManager.ResetDoorBrightenStateForTests(registry);
     }
 
     /// <summary>
@@ -237,7 +234,6 @@ public sealed class LightsManagerTests
     public async Task ShowEndDuringDoorBrightenKeepsLightsBrightUntilTimerEnds()
     {
         DeviceRegistry registry = new();
-        LightsManager.ResetDoorBrightenStateForTests(registry);
         Lights lights = NewLights(registry);
         LightsManager.SetBrightness([(lights, 40)], registry);
         ShowState show = NewShow(registry);
@@ -251,7 +247,6 @@ public sealed class LightsManagerTests
         await Task.Delay(120);
         Assert.AreEqual(40, lights.TargetBrightness);
         Assert.IsNull(lights.LevelBeforeShow);
-        LightsManager.ResetDoorBrightenStateForTests(registry);
     }
 
     /// <summary>
@@ -261,7 +256,6 @@ public sealed class LightsManagerTests
     public void DoorOpenWhenShowNotPlayingDoesNothing()
     {
         DeviceRegistry registry = new();
-        LightsManager.ResetDoorBrightenStateForTests(registry);
         Lights lights = NewLights(registry);
         LightsManager.SetBrightness([(lights, 40)], registry);
         ShowState show = NewShow(registry);
@@ -270,7 +264,6 @@ public sealed class LightsManagerTests
 
         Assert.IsFalse(brightened);
         Assert.AreEqual(40, lights.TargetBrightness);
-        LightsManager.ResetDoorBrightenStateForTests(registry);
     }
 
     /// <summary>
@@ -280,7 +273,6 @@ public sealed class LightsManagerTests
     public async Task ManualChangeDuringDoorBrightenIsNotOverridden()
     {
         DeviceRegistry registry = new();
-        LightsManager.ResetDoorBrightenStateForTests(registry);
         Lights lights = NewLights(registry);
         LightsManager.SetBrightness([(lights, 40)], registry);
         ShowState show = NewShow(registry);
@@ -291,7 +283,6 @@ public sealed class LightsManagerTests
         await Task.Delay(80);
 
         Assert.AreEqual(70, lights.TargetBrightness);
-        LightsManager.ResetDoorBrightenStateForTests(registry);
     }
 
     // Rising on motion

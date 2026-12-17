@@ -6,6 +6,7 @@ using SCADAHMI_Project;
 /// Test class to verify the functionality of the registry for the things
 /// motion sensors observe.
 /// </summary>
+[TestCategory("Unit")]
 [TestClass]
 public sealed class MotionSenseableRegistryTests
 {

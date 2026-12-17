@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SCADA HMI - Admin Panel</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=2">
 </head>
 <body>
   <div class="app">
@@ -110,7 +110,6 @@
               <input id="deviceSearch" class="input" type="search" placeholder="Search name, guid, type...">
               <select id="deviceTypeFilter" class="input">
                 <option value="">All types</option>
-                <option value="helloDevice">HelloDevice</option>
                 <option value="lights">Lights</option>
                 <option value="stereoSpeaker">StereoSpeaker</option>
                 <option value="projector">Projector</option>
@@ -144,8 +143,7 @@
             <div class="form-grid">
               <label>Type
                 <select id="createDeviceType" class="input">
-                  <option value="helloDevice">HelloDevice</option>
-                  <option value="lights">Lights</option>
+                    <option value="lights">Lights</option>
                   <option value="stereoSpeaker">StereoSpeaker</option>
                   <option value="projector">Projector</option>
                   <option value="airConditioner">AirConditioner</option>
@@ -239,7 +237,6 @@
           <div class="button-row">
             <button class="btn btn-secondary quick-action" data-action="refresh">Refresh state/logs</button>
             <button class="btn btn-secondary quick-action" data-action="rebalance">Rebalance speakers</button>
-            <button class="btn btn-secondary quick-action" data-action="print-messages">Print HelloDevice messages</button>
             <button class="btn btn-secondary quick-action" data-action="show-start">Start show</button>
             <button class="btn btn-secondary quick-action" data-action="show-end">End show</button>
           </div>
@@ -292,6 +289,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="lib/signalr/signalr.min.js"></script>
-  <script src="app.js"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>

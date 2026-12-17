@@ -5,6 +5,7 @@ using SCADAHMI_Project;
 /// <summary>
 /// Test class for the device data file reader.
 /// </summary>
+[TestCategory("Integration")]
 [TestClass]
 public sealed class DataFileReaderTests
 {
