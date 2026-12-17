@@ -232,4 +232,73 @@ public sealed class InterruptHandlerTests
 
         Assert.AreEqual(2, raised);
     }
+
+    [TestMethod]
+    public void ImportantCallEndsAPlayingShow()
+    {
+        // Arrange
+        ShowState show = new();
+        InterruptHandler handler = new(show);
+        handler.AddNumber(Mom);
+        show.Start();
+
+        // Act
+        bool interrupts = handler.ReceiveCall(Mom);
+
+        // Assert
+        Assert.IsTrue(interrupts);
+        Assert.IsFalse(show.Playing);
+    }
+
+    [TestMethod]
+    public void CallFromAnUnknownNumberLeavesTheShowPlaying()
+    {
+        // Arrange
+        ShowState show = new();
+        InterruptHandler handler = new(show);
+        handler.AddNumber(Mom);
+        show.Start();
+
+        // Act
+        bool interrupts = handler.ReceiveCall("5195550100");
+
+        // Assert
+        Assert.IsFalse(interrupts);
+        Assert.IsTrue(show.Playing);
+    }
+
+    [TestMethod]
+    public void NoInterruptModeLeavesTheShowPlayingDuringAnImportantCall()
+    {
+        // Arrange
+        ShowState show = new();
+        InterruptHandler handler = new(show);
+        handler.AddNumber(Mom);
+        handler.SetNoInterrupt(true);
+        show.Start();
+
+        // Act
+        bool interrupts = handler.ReceiveCall(Mom);
+
+        // Assert
+        Assert.IsFalse(interrupts);
+        Assert.IsTrue(show.Playing);
+    }
+
+    [TestMethod]
+    public void EndingTheCallDoesNotRestartTheShow()
+    {
+        // Arrange
+        ShowState show = new();
+        InterruptHandler handler = new(show);
+        handler.AddNumber(Mom);
+        show.Start();
+        handler.ReceiveCall(Mom);
+
+        // Act
+        handler.EndCall();
+
+        // Assert
+        Assert.IsFalse(show.Playing);
+    }
 }

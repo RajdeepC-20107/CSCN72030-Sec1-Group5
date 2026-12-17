@@ -19,6 +19,10 @@ public enum AddNumberResult
 /// interrupt once the number of unhealthy devices reaches the threshold,
 /// and No Interrupt does not silence them.
 /// </para>
+/// <para>
+/// A call that interrupts also ends the show through ShowState, so the lights
+/// follow it back up and playback has to be started again once the call is over.
+/// </para>
 /// </summary>
 public sealed class InterruptHandler
 {
@@ -29,11 +33,28 @@ public sealed class InterruptHandler
     public const int MaxDigits = 15;
 
     private readonly Lock gate = new();
+    private readonly ShowState show;
     private readonly List<string> importantNumbers = [];
     private bool noInterrupt;
     private bool callRuleEnabled = true;
     private int faultThreshold = DefaultFaultThreshold;
     private string? activeCaller;
+
+    /// <summary>
+    /// Creates a handler that ends the shared show when a call interrupts.
+    /// </summary>
+    public InterruptHandler() : this(ShowState.Instance)
+    {
+    }
+
+    /// <summary>
+    /// Creates a handler that ends the given show when a call interrupts.
+    /// </summary>
+    /// <param name="show">The show to end when an important call arrives.</param>
+    public InterruptHandler(ShowState show)
+    {
+        this.show = show;
+    }
 
     /// <summary>
     /// Raised after any change to the settings or the active call.
@@ -161,8 +182,9 @@ public sealed class InterruptHandler
     /// </summary>
     /// <param name="number"></param>
     /// <returns>
-    /// True when the call interrupts playback. False when it is ignored
-    /// because No Interrupt is on, the rule is off, or the caller is not important.
+    /// True when the call interrupts playback, which also ends a show that is playing.
+    /// False when it is ignored because No Interrupt is on, the rule is off, or the
+    /// caller is not important.
     /// </returns>
     public bool ReceiveCall(string number)
     {
@@ -183,6 +205,8 @@ public sealed class InterruptHandler
 
         if(interrupts)
         {
+            // Ended handlers take other locks, so the show is ended outside the gate.
+            show.End();
             SettingsChanged?.Invoke(this, EventArgs.Empty);
         }
 
