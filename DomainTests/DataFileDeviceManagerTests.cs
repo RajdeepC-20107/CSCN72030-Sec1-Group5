@@ -5,6 +5,7 @@ using SCADAHMI_Project;
 /// <summary>
 /// Test class for managing all forms of data file devices.
 /// </summary>
+[TestCategory("Integration")]
 [TestClass]
 public sealed class DataFileDeviceManagerTests
 {

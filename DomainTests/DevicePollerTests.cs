@@ -5,6 +5,7 @@ using SCADAHMI_Project;
 /// <summary>
 /// Test class for the device poller, used for data file devices.
 /// </summary>
+[TestCategory("Integration")]
 [TestClass]
 public sealed class DevicePollerTests
 {

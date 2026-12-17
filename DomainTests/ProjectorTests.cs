@@ -5,6 +5,7 @@ using SCADAHMI_Project;
 /// <summary>
 /// Test class for manipulation of projector objects.
 /// </summary>
+[TestCategory("Unit")]
 [TestClass]
 public sealed class ProjectorTests
 {

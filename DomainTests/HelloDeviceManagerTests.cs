@@ -5,6 +5,7 @@ using SCADAHMI_Project;
 /// <summary>
 /// Test class for manipulating HelloDevices.
 /// </summary>
+[TestCategory("Unit")]
 [TestClass]
 public sealed class HelloDeviceManagerTests
 {

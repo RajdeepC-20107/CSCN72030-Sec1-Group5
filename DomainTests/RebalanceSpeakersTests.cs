@@ -5,6 +5,7 @@ using SCADAHMI_Project;
 /// <summary>
 /// Test class for rebalancing speakers for the people in the theatre.
 /// </summary>
+[TestCategory("Unit")]
 [TestClass]
 public sealed class RebalanceSpeakersTests
 {

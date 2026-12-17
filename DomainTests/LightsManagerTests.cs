@@ -6,6 +6,7 @@ using SCADAHMI_Project;
 /// Test class for the lights manager: setting a level, and the lights that
 /// follow the show (dim at the start, rise on motion, come back at the end).
 /// </summary>
+[TestCategory("Integration")]
 [TestClass]
 public sealed class LightsManagerTests
 {

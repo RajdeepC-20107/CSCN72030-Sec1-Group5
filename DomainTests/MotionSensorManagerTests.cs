@@ -5,6 +5,7 @@ using SCADAHMI_Project;
 /// <summary>
 /// Test class to verify the functionality of the motion sensor manager.
 /// </summary>
+[TestCategory("Integration")]
 [TestClass]
 public sealed class MotionSensorManagerTests
 {

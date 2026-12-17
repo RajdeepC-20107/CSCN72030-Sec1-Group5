@@ -6,6 +6,7 @@ using SCADAHMI_Project;
 /// Test class to verify the functionality of the
 /// command bus.
 /// </summary>
+[TestCategory("Unit")]
 [TestClass]
 public sealed class CommandBusTests
 {

@@ -5,6 +5,7 @@ using SCADAHMI_Project;
 /// <summary>
 /// Test class for air conditioner object manipulation.
 /// </summary>
+[TestCategory("Unit")]
 [TestClass]
 public sealed class AirConditionerTests
 {

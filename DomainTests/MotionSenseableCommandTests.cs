@@ -5,6 +5,7 @@ using SCADAHMI_Project;
 /// <summary>
 /// Test class to verify commands for motion-senseable objects.
 /// </summary>
+[TestCategory("Unit")]
 [TestClass]
 public sealed class MotionSenseableCommandTests
 {
