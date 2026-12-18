@@ -46,7 +46,9 @@ public sealed class ScadaHubTests
         hubClients.SetupGet(c => c.All).Returns(Mock.Of<IDeviceClient>());
         hubContext.SetupGet(h => h.Clients).Returns(hubClients.Object);
         DeviceStateNotifier notifier = new(hubContext.Object, state, logger.Object);
-        ScadaHub hub = new(registry, motionSenseables, notifier) { Clients = clients.Object };
+        Mock<Microsoft.Extensions.Logging.ILogger<InterruptNotifier>> interruptLogger = new();
+        InterruptNotifier interrupts = new(hubContext.Object, new InterruptHandler(), registry, interruptLogger.Object);
+        ScadaHub hub = new(registry, motionSenseables, notifier, interrupts) { Clients = clients.Object };
 
         // Act
         await hub.OnConnectedAsync();
